@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import toast from "react-hot-toast";
 import { fetchVideos, triggerUpload } from "../lib/api";
-import { getSettings } from "../lib/settings";
+import { getSettings, SETTINGS_UPDATED_EVENT } from "../lib/settings";
 
 export function useAutoUpload() {
   const intervalRef = useRef(null);
@@ -38,13 +38,25 @@ export function useAutoUpload() {
       }
     };
 
-    const settings = getSettings();
-    const intervalMs = (settings.pollIntervalSeconds || 10) * 1000;
+    const startInterval = () => {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+      }
+      const settings = getSettings();
+      const intervalMs = Math.max(5, settings.pollIntervalSeconds || 10) * 1000;
+      intervalRef.current = setInterval(run, intervalMs);
+      run();
+    };
 
-    intervalRef.current = setInterval(run, intervalMs);
-    run(); // Run immediately on mount
+    const onSettingsUpdate = () => {
+      startInterval();
+    };
+
+    window.addEventListener(SETTINGS_UPDATED_EVENT, onSettingsUpdate);
+    startInterval();
 
     return () => {
+      window.removeEventListener(SETTINGS_UPDATED_EVENT, onSettingsUpdate);
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
   }, []);

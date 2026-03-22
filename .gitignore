@@ -1,7 +1,11 @@
 # Secrets
 .env
+**/.env
 token.json
 client_secrets.json
+backend/token.json
+backend/client_secrets.json
+frontend/.env
 
 # Python
 __pycache__/
@@ -12,6 +16,24 @@ venv/
 
 # Logs
 *.log
+
+# Frontend build artifacts and dependencies
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/.vite/
+frontend/.env.local
+frontend/.env.*
+
+# Frontend IDE state
+frontend/.vscode/
+frontend/.idea/
+
+# Backend virtualenv, logs, caches
+backend/venv/
+backend/.pytest_cache/
+backend/logs/
+backend/*.log
 
 # IDE
 .vscode/

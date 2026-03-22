@@ -40,21 +40,33 @@ apiClient.interceptors.response.use(
 );
 
 // ---- Videos ----
-export const fetchVideos = (status) =>
-  apiClient
-    .get("/api/videos/", { params: status ? { status } : {} })
-    .then((r) => {
-      if (Array.isArray(r.data)) {
-        return r.data;
-      }
-      if (Array.isArray(r.data?.data)) {
-        return r.data.data;
-      }
-      return [];
-    });
+export const fetchVideos = (status, loadAll = false) => {
+  const params = {};
+  if (status) {
+    params.status = status;
+  }
+  if (loadAll) {
+    params.load_all = true;
+  }
+  return apiClient.get("/api/videos/", { params }).then((r) => {
+    if (Array.isArray(r.data)) {
+      return r.data;
+    }
+    if (Array.isArray(r.data?.data)) {
+      return r.data.data;
+    }
+    return [];
+  });
+};
+
+export const createVideo = (payload) =>
+  apiClient.post("/api/videos/", payload).then((r) => r.data);
 
 export const updateVideo = (id, payload) =>
   apiClient.patch(`/api/videos/${id}`, payload).then((r) => r.data);
+
+export const deleteVideo = (id) =>
+  apiClient.delete(`/api/videos/${id}`).then((r) => r.data);
 
 // ---- Upload ----
 export const triggerUpload = (id) =>
@@ -63,8 +75,14 @@ export const triggerUpload = (id) =>
 export const cancelUpload = (id) =>
   apiClient.post(`/api/upload/${id}/cancel`).then((r) => r.data);
 
+export const retryUpload = (id) =>
+  apiClient.post(`/api/upload/${id}/retry`).then((r) => r.data);
+
 // ---- Metadata ----
 export const sanitizeMetadata = (payload) =>
   apiClient.post("/api/metadata/sanitize", payload).then((r) => r.data);
+
+export const rewriteMetadata = (payload) =>
+  apiClient.post("/api/metadata/rewrite", payload).then((r) => r.data);
 
 export default apiClient;

@@ -58,12 +58,16 @@ export default function VideoDetail() {
     saving,
     uploading,
     sanitizing,
+    rewriting,
     error,
     reload,
     saveVideo,
     triggerUpload,
     cancelUpload,
+    retryUpload,
     sanitize,
+    rewriteWithAI,
+    deleteVideo,
   } = useVideo(id)
 
   const [title, setTitle] = useState('')
@@ -101,6 +105,15 @@ export default function VideoDetail() {
     } catch (err) { toast.error(err.message) }
   }
 
+  const handleRewrite = async () => {
+    try {
+      await rewriteWithAI()
+      toast.success('Gemini rewrite applied and saved')
+    } catch (err) {
+      toast.error(err.message)
+    }
+  }
+
   const handleUpload = async () => {
     try {
       await triggerUpload()
@@ -111,7 +124,16 @@ export default function VideoDetail() {
   const handleCancelUpload = async () => {
     try {
       await cancelUpload()
-      toast.success('Upload cancelled and marked as failed')
+      toast.success('Upload cancelled')
+    } catch (err) {
+      toast.error(err.message)
+    }
+  }
+
+  const handleRetryUpload = async () => {
+    try {
+      await retryUpload()
+      toast.success('Upload reset for retry')
     } catch (err) {
       toast.error(err.message)
     }
@@ -119,6 +141,21 @@ export default function VideoDetail() {
 
   const canUpload = video && !video.youtube_video_id && !['uploading', 'uploaded'].includes(video.status)
   const isCompleted = video?.status === 'uploaded'
+  const isEditable = video?.status !== 'uploaded'
+  const canDelete = video && !['uploading', 'uploaded'].includes(video.status)
+
+  const handleDelete = async () => {
+    if (!window.confirm('Are you sure you want to delete this video? This action cannot be undone.')) {
+      return
+    }
+    try {
+      await deleteVideo()
+      toast.success('Video deleted')
+      navigate('/')
+    } catch (err) {
+      toast.error(err.message)
+    }
+  }
 
   if (loading) {
     return (
@@ -157,6 +194,11 @@ export default function VideoDetail() {
         {/* Editor */}
         <div className="lg:col-span-2 space-y-5">
           <div className="bg-[#1a2236] border border-[#2a3448] rounded-xl p-6 space-y-5">
+            {!isEditable && (
+              <div className="bg-yellow-900/20 border border-yellow-700/30 rounded-lg p-3 mb-3">
+                <p className="text-yellow-400 text-xs font-medium">⚠ This video has been uploaded and cannot be edited.</p>
+              </div>
+            )}
             <h3 className="text-slate-200 font-semibold text-sm uppercase tracking-wider">Metadata</h3>
 
             {/* Title */}
@@ -166,8 +208,9 @@ export default function VideoDetail() {
                 type="text"
                 value={title}
                 maxLength={100}
+                disabled={!isEditable}
                 onChange={(e) => { setTitle(e.target.value); setDirty(true) }}
-                className="w-full bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none"
+                className="w-full bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none disabled:opacity-50 disabled:cursor-not-allowed"
               />
               <p className={`text-xs mt-1 text-right ${title.length > 90 ? 'text-orange-400' : 'text-slate-600'}`}>{title.length}/100</p>
             </div>
@@ -179,8 +222,9 @@ export default function VideoDetail() {
                 rows={8}
                 value={description}
                 maxLength={5000}
+                disabled={!isEditable}
                 onChange={(e) => { setDescription(e.target.value); setDirty(true) }}
-                className="w-full bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none resize-y font-mono"
+                className="w-full bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none resize-y font-mono disabled:opacity-50 disabled:cursor-not-allowed"
               />
               <p className={`text-xs mt-1 text-right ${description.length > 4800 ? 'text-orange-400' : 'text-slate-600'}`}>{description.length}/5000</p>
             </div>
@@ -188,26 +232,57 @@ export default function VideoDetail() {
             {/* Tags */}
             <div>
               <label className="block text-slate-400 text-xs mb-1.5 font-medium">Tags</label>
-              <TagInput value={tags} onChange={(t) => { setTags(t); setDirty(true) }} />
+              {!isEditable ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {tags.map((tag) => (
+                    <span key={tag} className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-900/30 text-indigo-300 rounded text-xs border border-indigo-700/30">
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <TagInput value={tags} onChange={(t) => { setTags(t); setDirty(true) }} />
+              )}
             </div>
 
             {/* Action buttons */}
             <div className="flex flex-wrap gap-3 pt-2 border-t border-[#2a3448]">
-              <button
-                onClick={handleSave}
-                disabled={saving || !dirty}
-                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2"
-              >
-                {saving ? <><Spinner size="sm" /> Saving…</> : '💾 Save Changes'}
-              </button>
+              {isEditable && (
+                <>
+                  <button
+                    onClick={handleSave}
+                    disabled={saving || !dirty}
+                    className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2"
+                  >
+                    {saving ? <><Spinner size="sm" /> Saving…</> : '💾 Save Changes'}
+                  </button>
 
-              <button
-                onClick={handleSanitize}
-                disabled={sanitizing}
-                className="px-5 py-2 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-slate-200 text-sm font-medium rounded-lg transition-colors flex items-center gap-2"
-              >
-                {sanitizing ? <><Spinner size="sm" /> Sanitizing…</> : '✨ Sanitize & Append'}
-              </button>
+                  <button
+                    onClick={handleSanitize}
+                    disabled={sanitizing}
+                    className="px-5 py-2 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-slate-200 text-sm font-medium rounded-lg transition-colors flex items-center gap-2"
+                  >
+                    {sanitizing ? <><Spinner size="sm" /> Sanitizing…</> : '✨ Sanitize & Append'}
+                  </button>
+
+                  <button
+                    onClick={handleRewrite}
+                    disabled={rewriting}
+                    className="px-5 py-2 bg-violet-700 hover:bg-violet-600 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2"
+                  >
+                    {rewriting ? <><Spinner size="sm" /> Rewriting…</> : '🤖 Rewrite With Gemini'}
+                  </button>
+                </>
+              )}
+              {canDelete && (
+                <button
+                  onClick={handleDelete}
+                  disabled={saving}
+                  className="px-5 py-2 bg-red-700 hover:bg-red-600 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2 ml-auto"
+                >
+                  {saving ? <><Spinner size="sm" /> Deleting…</> : '🗑 Delete Video'}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -260,6 +335,17 @@ export default function VideoDetail() {
                 {uploading ? <><Spinner size="sm" /> Queueing…</> : '🚀 Approve & Upload'}
               </button>
             )}
+            {video?.status === 'failed' || video?.status === 'cancelled' ? (
+              <div className="mt-3 pt-3 border-t border-[#2a3448]">
+                <button
+                  onClick={handleRetryUpload}
+                  disabled={uploading}
+                  className="w-full bg-orange-700 hover:bg-orange-600 disabled:opacity-50 text-white font-medium py-2.5 rounded-lg text-sm transition-colors flex items-center justify-center gap-2"
+                >
+                  {uploading ? <><Spinner size="sm" /> Retrying…</> : '🔄 Retry Upload'}
+                </button>
+              </div>
+            ) : null}
             {!canUpload && !isCompleted && video?.status !== 'uploading' && (
               <p className="text-slate-500 text-xs mt-2">Cannot upload in <code className="text-slate-400">{video?.status}</code> state.</p>
             )}

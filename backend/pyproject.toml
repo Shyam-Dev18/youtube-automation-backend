@@ -1,0 +1,7 @@
+[tool.pyright]
+include = ["app", "scripts"]
+extraPaths = ["."]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

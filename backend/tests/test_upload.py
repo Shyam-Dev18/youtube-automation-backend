@@ -1,0 +1,175 @@
+import pytest
+from unittest.mock import patch, MagicMock
+from tests.conftest import MockSupabaseClient
+from app.db.client import get_supabase_client
+from app.workers.upload_worker import process_upload_worker_task
+
+
+# === Route tests ===
+
+@patch('app.api.routes.upload.process_upload_worker_task.delay')
+def test_trigger_upload_success(mock_delay, test_client):
+    mock_data = [{
+        "id": "vid1",
+        "drive_file_id": "drv1",
+        "title": "Title",
+        "status": "ready_to_upload",
+        "youtube_video_id": None,
+    }]
+    app = test_client.app
+    app.dependency_overrides[get_supabase_client] = lambda: MockSupabaseClient(data=mock_data)
+    
+    response = test_client.post("/api/upload/vid1")
+    assert response.status_code == 200
+    assert response.json()["message"] == "Upload initiated via Celery worker"
+    mock_delay.assert_called_once()
+    app.dependency_overrides = {}
+
+
+def test_trigger_upload_wrong_state(test_client):
+    mock_data = [{"id": "vid1", "status": "uploaded", "youtube_video_id": None}]
+    app = test_client.app
+    app.dependency_overrides[get_supabase_client] = lambda: MockSupabaseClient(data=mock_data)
+    
+    response = test_client.post("/api/upload/vid1")
+    assert response.status_code == 400
+    app.dependency_overrides = {}
+
+
+def test_idempotent_upload_blocks_duplicate(test_client):
+    """If youtube_video_id already exists, return 409."""
+    mock_data = [{
+        "id": "vid1",
+        "status": "uploaded",
+        "youtube_video_id": "yt_abc123",
+    }]
+    app = test_client.app
+    app.dependency_overrides[get_supabase_client] = lambda: MockSupabaseClient(data=mock_data)
+    
+    response = test_client.post("/api/upload/vid1")
+    assert response.status_code == 409
+    assert "already uploaded" in response.json()["detail"]
+    app.dependency_overrides = {}
+
+
+def test_idempotent_upload_blocks_in_progress(test_client):
+    """If status is 'uploading', return 409."""
+    mock_data = [{
+        "id": "vid1",
+        "status": "uploading",
+        "youtube_video_id": None,
+    }]
+    app = test_client.app
+    app.dependency_overrides[get_supabase_client] = lambda: MockSupabaseClient(data=mock_data)
+    
+    response = test_client.post("/api/upload/vid1")
+    assert response.status_code == 409
+    assert "in progress" in response.json()["detail"]
+    app.dependency_overrides = {}
+
+
+def test_cancel_upload_success(test_client):
+    mock_data = [{
+        "id": "vid1",
+        "status": "uploading",
+        "youtube_video_id": None,
+    }]
+    app = test_client.app
+    app.dependency_overrides[get_supabase_client] = lambda: MockSupabaseClient(data=mock_data)
+
+    response = test_client.post("/api/upload/vid1/cancel")
+    assert response.status_code == 200
+    assert response.json()["message"] == "Upload cancelled"
+    app.dependency_overrides = {}
+
+
+def test_cancel_upload_wrong_state(test_client):
+    mock_data = [{
+        "id": "vid1",
+        "status": "ready_to_upload",
+        "youtube_video_id": None,
+    }]
+    app = test_client.app
+    app.dependency_overrides[get_supabase_client] = lambda: MockSupabaseClient(data=mock_data)
+
+    response = test_client.post("/api/upload/vid1/cancel")
+    assert response.status_code == 400
+    app.dependency_overrides = {}
+
+
+# === Worker tests ===
+
+@patch('app.workers.upload_worker.get_supabase_client')
+@patch('app.workers.upload_worker.download_video_from_drive')
+@patch('app.workers.upload_worker.upload_video_to_youtube', return_value="yt_123")
+@patch('os.remove')
+@patch('os.path.exists', return_value=True)
+def test_worker_task_success(mock_exists, mock_remove, mock_upload, mock_download, mock_get_supabase):
+    supabase = MockSupabaseClient(data=[{
+        "id": "vid1", "status": "ready_to_upload", "youtube_video_id": None,
+    }])
+    mock_get_supabase.return_value = supabase
+    
+    process_upload_worker_task("vid1", "drv1", {"title": "Test"})
+    
+    mock_download.assert_called_once()
+    mock_upload.assert_called_once()
+    # Should have stored youtube_video_id
+    assert supabase._update_data["status"] == "uploaded"
+    assert supabase._update_data["youtube_video_id"] == "yt_123"
+    assert "upload_completed_at" in supabase._update_data
+    # Temp file must be cleaned
+    mock_remove.assert_called_once_with("/tmp/vid1.mp4")
+
+
+@patch('app.workers.upload_worker.get_supabase_client')
+@patch('app.workers.upload_worker.download_video_from_drive')
+@patch('app.workers.upload_worker.upload_video_to_youtube', return_value="yt_123")
+@patch('os.remove')
+@patch('os.path.exists', return_value=True)
+def test_worker_skips_if_already_uploaded(mock_exists, mock_remove, mock_upload, mock_download, mock_get_supabase):
+    """Race-condition guard: if youtube_video_id already set, skip."""
+    supabase = MockSupabaseClient(data=[{
+        "id": "vid1", "status": "uploaded", "youtube_video_id": "yt_existing",
+    }])
+    mock_get_supabase.return_value = supabase
+    
+    process_upload_worker_task("vid1", "drv1", {"title": "Test"})
+    
+    mock_download.assert_not_called()
+    mock_upload.assert_not_called()
+
+
+@patch('app.workers.upload_worker.get_supabase_client')
+@patch('app.workers.upload_worker.download_video_from_drive', side_effect=Exception("Drive failure"))
+@patch('os.remove')
+@patch('os.path.exists', return_value=True)
+def test_temp_file_cleanup_on_failure(mock_exists, mock_remove, mock_download, mock_get_supabase):
+    """Temp file must be deleted even when download fails."""
+    supabase = MockSupabaseClient(data=[{
+        "id": "vid1", "status": "ready_to_upload", "youtube_video_id": None,
+    }])
+    mock_get_supabase.return_value = supabase
+    
+    from celery.exceptions import MaxRetriesExceededError
+    with patch.object(process_upload_worker_task, 'retry', side_effect=MaxRetriesExceededError()):
+        process_upload_worker_task("vid1", "drv1", {"title": "Test"})
+    
+    # Temp file MUST be cleaned up
+    mock_remove.assert_called_once_with("/tmp/vid1.mp4")
+    assert supabase._update_data["status"] == "failed"
+    assert supabase._update_data["last_error"] == "Drive failure"
+
+
+@patch('app.workers.upload_worker.get_supabase_client')
+@patch('app.workers.upload_worker.download_video_from_drive', side_effect=Exception("Drive failure"))
+@patch('os.remove')
+@patch('os.path.exists', return_value=False)
+def test_worker_task_failure_retries(mock_exists, mock_remove, mock_download, mock_get_supabase):
+    supabase = MockSupabaseClient(data=[{"id": "vid1", "status": "ready_to_upload", "youtube_video_id": None}])
+    mock_get_supabase.return_value = supabase
+    
+    process_upload_worker_task.request.retries = 0
+    with patch.object(process_upload_worker_task, 'retry') as mock_retry:
+        process_upload_worker_task("vid1", "drv1", {"title": "Test"})
+        mock_retry.assert_called_once()

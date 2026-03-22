@@ -1,0 +1,120 @@
+from pydantic import BaseModel, ConfigDict, field_validator
+from typing import Optional, List
+from datetime import datetime
+
+class VideoBase(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    tags: Optional[List[str]] = None
+    status: str = "pending_review"
+
+class VideoCreate(BaseModel):
+    """Schema for creating a new video."""
+    drive_file_id: str
+    title: str
+    description: str
+    tags: Optional[List[str]] = None
+    
+    @field_validator("drive_file_id")
+    @classmethod
+    def validate_drive_file_id(cls, v):
+        if not v or not v.strip():
+            raise ValueError("drive_file_id cannot be empty")
+        return v.strip()
+    
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v):
+        if not v or not v.strip():
+            raise ValueError("title cannot be empty")
+        if len(v.strip()) > 100:
+            raise ValueError("title must be 100 characters or less")
+        return v.strip()
+    
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, v):
+        if not v or not v.strip():
+            raise ValueError("description cannot be empty")
+        if len(v.strip()) > 5000:
+            raise ValueError("description must be 5000 characters or less")
+        return v.strip()
+    
+    @field_validator("tags")
+    @classmethod
+    def validate_tags(cls, v):
+        if v is None:
+            return []
+        if not isinstance(v, list):
+            raise ValueError("tags must be a list")
+        tags = [t.strip() for t in v if isinstance(t, str) and t.strip()]
+        total_length = sum(len(tag) for tag in tags) + max(0, len(tags) - 1)
+        if total_length > 500:
+            raise ValueError("tags must be 500 characters or less combined")
+        return tags
+
+class VideoUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    tags: Optional[List[str]] = None
+    
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v):
+        if v is not None and len(v.strip()) > 100:
+            raise ValueError("title must be 100 characters or less")
+        return v
+    
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, v):
+        if v is not None and len(v.strip()) > 5000:
+            raise ValueError("description must be 5000 characters or less")
+        return v
+    
+    @field_validator("tags")
+    @classmethod
+    def validate_tags(cls, v):
+        if v is None:
+            return None
+        if not isinstance(v, list):
+            raise ValueError("tags must be a list")
+        tags = [t.strip() for t in v if isinstance(t, str) and t.strip()]
+        total_length = sum(len(tag) for tag in tags) + max(0, len(tags) - 1)
+        if total_length > 500:
+            raise ValueError("tags must be 500 characters or less combined")
+        return tags
+
+class MetadataRewriteRequest(BaseModel):
+    title: str = ""
+    description: str = ""
+    tags: Optional[List[str]] = None
+
+class MetadataRewriteResponse(BaseModel):
+    title: str
+    description: str
+    tags: List[str]
+
+class MetadataSanitizeRequest(BaseModel):
+    title: str = ""
+    description: str = ""
+    tags: Optional[List[str]] = None
+    extra_tags: Optional[List[str]] = None
+    extra_description: Optional[str] = None
+
+class MetadataSanitizeResponse(BaseModel):
+    title: str
+    description: str
+    tags: List[str]
+
+class VideoResponse(VideoBase):
+    id: str
+    drive_file_id: str
+    youtube_video_id: Optional[str] = None
+    upload_started_at: Optional[datetime] = None
+    upload_completed_at: Optional[datetime] = None
+    last_error: Optional[str] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)

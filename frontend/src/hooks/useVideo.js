@@ -4,7 +4,9 @@ import {
   updateVideo as apiUpdateVideo,
   triggerUpload as apiTriggerUpload,
   sanitizeMetadata as apiSanitizeMetadata,
+  rewriteMetadata as apiRewriteMetadata,
   cancelUpload as apiCancelUpload,
+  retryUpload as apiRetryUpload,
 } from "../lib/api";
 
 export function useVideo(videoId) {
@@ -13,6 +15,7 @@ export function useVideo(videoId) {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [sanitizing, setSanitizing] = useState(false);
+  const [rewriting, setRewriting] = useState(false);
   const [error, setError] = useState(null);
 
   const load = useCallback(
@@ -24,7 +27,7 @@ export function useVideo(videoId) {
       }
       setError(null);
       try {
-        const data = await fetchVideos(null);
+        const data = await fetchVideos("all", true);
         if (!Array.isArray(data)) {
           setError("Invalid video list response from server");
           return;
@@ -106,6 +109,22 @@ export function useVideo(videoId) {
     }
   };
 
+  const retryUpload = async () => {
+    setUploading(true);
+    setError(null);
+    try {
+      const result = await apiRetryUpload(videoId);
+      // Reload to get updated status
+      await load({ silent: true });
+      return result;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const sanitize = async (extraTags, extraDescription) => {
     if (!video) return;
     setSanitizing(true);
@@ -139,17 +158,62 @@ export function useVideo(videoId) {
     }
   };
 
+  const rewriteWithAI = async () => {
+    if (!video) return;
+    setRewriting(true);
+    setError(null);
+    try {
+      const result = await apiRewriteMetadata({
+        title: video.title || "",
+        description: video.description || "",
+      });
+
+      const updated = await apiUpdateVideo(videoId, {
+        title: result.title,
+        description: result.description,
+        tags: result.tags,
+      });
+
+      setVideo((prev) => ({ ...prev, ...updated }));
+      return result;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setRewriting(false);
+    }
+  };
+
+  const deleteVideo = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const { deleteVideo: apiDeleteVideo } = await import("../lib/api");
+      await apiDeleteVideo(videoId);
+      return true;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return {
     video,
     loading,
     saving,
     uploading,
     sanitizing,
+    rewriting,
     error,
     reload: load,
     saveVideo,
     triggerUpload,
     cancelUpload,
+    retryUpload,
     sanitize,
+    rewriteWithAI,
+    deleteVideo,
   };
 }

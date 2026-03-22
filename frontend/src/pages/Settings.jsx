@@ -10,6 +10,13 @@ export default function Settings() {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
+  const handleToggleAutoUpload = () => {
+    const next = { ...form, autoUploadEnabled: !form.autoUploadEnabled }
+    setForm(next)
+    saveSettings(next)
+    toast.success(`Auto-upload ${next.autoUploadEnabled ? 'enabled' : 'disabled'}`)
+  }
+
   const handleSave = (e) => {
     e.preventDefault()
     saveSettings(form)
@@ -37,7 +44,7 @@ export default function Settings() {
                 </p>
               </div>
               <div
-                onClick={() => handleChange('autoUploadEnabled', !form.autoUploadEnabled)}
+                onClick={handleToggleAutoUpload}
                 className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer ${form.autoUploadEnabled ? 'bg-indigo-600' : 'bg-slate-700'}`}
               >
                 <span

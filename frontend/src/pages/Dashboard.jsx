@@ -1,5 +1,7 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo } from 'react'
+import toast from 'react-hot-toast'
 import { useVideos } from '../hooks/useVideos'
+import { createVideo } from '../lib/api'
 import VideoCard from '../components/VideoCard'
 import Spinner from '../components/Spinner'
 import ErrorBanner from '../components/ErrorBanner'
@@ -19,16 +21,15 @@ const PER_PAGE = 25
 
 export default function Dashboard() {
   const [statusFilter, setStatusFilter] = useState('all')
+  const [includeUploaded, setIncludeUploaded] = useState(false)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
-  const { videos, loading, error, reload } = useVideos(statusFilter)
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      reload()
-    }, 10000)
-    return () => clearInterval(interval)
-  }, [reload])
+  const [creating, setCreating] = useState(false)
+  const [newDriveFileId, setNewDriveFileId] = useState('')
+  const [newTitle, setNewTitle] = useState('')
+  const [newDescription, setNewDescription] = useState('')
+  const [newTags, setNewTags] = useState('')
+  const { videos, loading, error, reload } = useVideos(statusFilter, includeUploaded)
 
   const filtered = useMemo(() => {
     if (!search.trim()) return videos
@@ -48,20 +49,105 @@ export default function Dashboard() {
     setSearch('')
   }
 
+  const handleCreateVideo = async (e) => {
+    e.preventDefault()
+    if (!newDriveFileId.trim() || !newTitle.trim() || !newDescription.trim()) {
+      toast.error('Drive File ID, title, and description are required')
+      return
+    }
+
+    setCreating(true)
+    try {
+      const tags = newTags
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean)
+
+      await createVideo({
+        drive_file_id: newDriveFileId.trim(),
+        title: newTitle.trim(),
+        description: newDescription.trim(),
+        tags,
+      })
+
+      toast.success('Video added to queue')
+      setNewDriveFileId('')
+      setNewTitle('')
+      setNewDescription('')
+      setNewTags('')
+      await reload()
+    } catch (err) {
+      toast.error(err.message || 'Failed to add video')
+    } finally {
+      setCreating(false)
+    }
+  }
+
   return (
     <Layout>
+      <div className="mb-6 bg-[#1a2236] border border-[#2a3448] rounded-xl p-5">
+        <h3 className="text-slate-100 font-semibold text-sm uppercase tracking-wider mb-3">Add New Video</h3>
+        <form onSubmit={handleCreateVideo} className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <input
+            type="text"
+            value={newDriveFileId}
+            onChange={(e) => setNewDriveFileId(e.target.value)}
+            placeholder="Google Drive File ID"
+            className="bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-200 rounded-lg px-3 py-2 text-sm outline-none"
+          />
+          <input
+            type="text"
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            maxLength={100}
+            placeholder="Video title"
+            className="bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-200 rounded-lg px-3 py-2 text-sm outline-none"
+          />
+          <textarea
+            value={newDescription}
+            onChange={(e) => setNewDescription(e.target.value)}
+            maxLength={5000}
+            rows={3}
+            placeholder="Description"
+            className="md:col-span-2 bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-200 rounded-lg px-3 py-2 text-sm outline-none resize-y"
+          />
+          <input
+            type="text"
+            value={newTags}
+            onChange={(e) => setNewTags(e.target.value)}
+            placeholder="Tags (comma-separated)"
+            className="md:col-span-2 bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-200 rounded-lg px-3 py-2 text-sm outline-none"
+          />
+          <button
+            type="submit"
+            disabled={creating}
+            className="md:col-span-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-lg py-2 text-sm font-medium"
+          >
+            {creating ? 'Adding…' : 'Add Video To Queue'}
+          </button>
+        </form>
+      </div>
+
       <div className="mb-6 flex items-center justify-between">
         <div>
           <h2 className="text-2xl font-bold text-slate-100">Video Queue</h2>
           <p className="text-slate-400 text-sm mt-1">{filtered.length} video{filtered.length !== 1 ? 's' : ''} {statusFilter !== 'all' ? `• ${statusFilter.replace('_', ' ')}` : ''}</p>
         </div>
-        <button
-          onClick={reload}
-          disabled={loading}
-          className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-sm transition-colors disabled:opacity-50"
-        >
-          {loading ? <Spinner size="sm" /> : '↻'} Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setIncludeUploaded((v) => !v)}
+            className={`px-3 py-2 rounded-lg text-sm transition-colors ${includeUploaded ? 'bg-indigo-700 text-indigo-100' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
+          >
+            {includeUploaded ? 'Hide Uploaded' : 'Load Uploaded Too'}
+          </button>
+          <button
+            onClick={reload}
+            disabled={loading}
+            className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-sm transition-colors disabled:opacity-50"
+          >
+            {loading ? <Spinner size="sm" /> : '↻'} Refresh
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
