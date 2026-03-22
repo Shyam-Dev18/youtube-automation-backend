@@ -1,224 +1,284 @@
-# Backend Service Guide
+# Backend Service Documentation
 
-FastAPI and Celery backend powering a production-style YouTube automation pipeline.
+Asynchronous task execution layer for video upload orchestration, built on FastAPI and Celery.
 
-## What This Service Does
+## Purpose
 
-- exposes authenticated REST APIs for video lifecycle control
-- validates and sanitizes metadata before publishing
-- optionally rewrites metadata with Gemini
-- dispatches long-running uploads to Celery workers
-- downloads source media from Google Drive
-- uploads to YouTube with failure handling and retry semantics
+This service provides two primary functions:
 
-## Technical Stack
+1. **Control Plane** (FastAPI): Authenticated REST API for video lifecycle control, metadata enhancement, and job dispatch.
+2. **Execution Plane** (Celery): Distributed worker pool claiming and executing long-running upload tasks with failure recovery.
 
-- FastAPI for API contracts and dependency injection
-- Celery for asynchronous distributed task execution
-- Redis for task broker transport
-- Supabase Postgres for durable state
-- Google OAuth2 credentials for Drive and YouTube APIs
-- Gemini API for metadata generation
-- Pytest for backend verification
+## Architecture
 
-## High-Level Architecture
+### FastAPI Application (`app/main.py`)
 
-Control plane and execution plane are separated:
+All routes require valid Supabase JWT in `Authorization` header.
 
-- API service validates state and enqueues work.
-- Worker service claims work atomically and executes upload pipeline.
-- Database remains source of truth for status and audit fields.
+**Route Groups**:
 
-This architecture supports horizontal scaling and resilience under transient failures.
+- `/api/videos`: CRUD operations for video records
+- `/api/metadata`: Sanitize and rewrite operations
+- `/api/upload`: Queue, cancel, and retry job control
 
-## Environment Variables
+**Patterns**:
 
-Copy .env.example to .env and populate values.
+- Dependency injection via `Depends()` for auth and database access
+- Structured error responses with HTTP status codes matching semantics
+- Request/response validation via Pydantic models
 
-Required variables:
+### Celery Worker (`app/workers/upload_worker.py`)
 
-```env
-SUPABASE_URL=
-SUPABASE_KEY=
-REDIS_URL=
-GOOGLE_CREDENTIALS_FILE=client_secrets.json
-GOOGLE_TOKEN_FILE=token.json
-GEMINI_API_KEY=
-DEFAULT_CHANNEL_HANDLE=
-ALLOWED_DOMAINS=
+Single task type: `process_upload_worker_task(video_id, drive_file_id, metadata)`.
+
+**Execution Flow**:
+
+1. Claim task via atomic state transition (status: pending → uploading).
+2. Short-circuit if already cancelled or non-uploadable.
+3. Download media from Google Drive to `/tmp/{video_id}.mp4`.
+4. Upload to YouTube with metadata.
+5. Persist youtube_video_id and final state.
+6. Cleanup temp file in finally block.
+
+**Failure Handling**:
+
+- Transient errors: Exponential backoff retry (5s, 20s, 80s).
+- Permanent errors (4xx, invalid file format): Immediate fail without retry.
+- Max retries: 3, then marked failed.
+
+### Database Layer (`app/db/`)
+
+Supabase PostgreSQL schema with row-level security policies.
+
+**Key Tables**:
+
+- `videos`: Core record with status, metadata, audit fields.
+- Relationships: One record per video, supports concurrent uploads.
+
+**State Transitions**:
+
+```
+pending_review → ready_to_upload → uploading → uploaded
+                                 ↓
+                              failed ↔ ready_to_upload (retry)
+                                 ↓
+                            cancelled (user-initiated)
 ```
 
-Notes:
+### External Integrations
 
-- SUPABASE_KEY must be service-role on backend.
-- REDIS_URL can be redis:// for local or rediss:// for hosted TLS.
-- ALLOWED_DOMAINS is comma-separated and used as prompt guardrail.
+- **Google Auth** (`app/services/google_auth.py`): OAuth2 credential loading and refresh.
+- **Google Drive** (`app/services/storage/drive_service.py`): Streaming download to local temp.
+- **Google YouTube** (`app/services/upload/youtube_service.py`): Video upload with metadata.
+- **Gemini** (`app/services/processing/rewriter.py`): Metadata rewrite via gen AI (optional).
 
-## Google OAuth Setup
+## Setup & Deployment
 
 ### Local Development
 
-1. Place OAuth client JSON in backend directory as client_secrets.json.
-2. Run one-time auth bootstrap.
-
 ```bash
-python scripts/setup_google_auth.py
-```
-
-3. This generates token.json with refresh token.
-
-The worker refreshes tokens automatically when expired.
-
-### Deployment Secrets Strategy
-
-Do not commit OAuth artifacts.
-
-Preferred approach:
-
-- mount secret files
-- set GOOGLE_CREDENTIALS_FILE and GOOGLE_TOKEN_FILE absolute paths
-
-Alternative when file mounts are unavailable:
-
-```bash
-mkdir -p /tmp/google
-echo "$GOOGLE_CREDENTIALS_JSON_B64" | base64 -d > /tmp/google/client_secrets.json
-echo "$GOOGLE_TOKEN_JSON_B64" | base64 -d > /tmp/google/token.json
-export GOOGLE_CREDENTIALS_FILE=/tmp/google/client_secrets.json
-export GOOGLE_TOKEN_FILE=/tmp/google/token.json
-```
-
-Use this bootstrap block in both web and worker startup commands.
-
-## Local Run
-
-### Option A: Unified Script
-
-```bash
+# Create environment
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+
+# Configure
 cp .env.example .env
+# Edit .env with Supabase, Redis, Gemini API key
+
+# Bootstrap Google OAuth (one-time, interactive)
 python scripts/setup_google_auth.py
+
+# Run
 ./scripts/start_all.sh
 ```
 
-This starts:
+**Services Start**:
+- Celery worker: Listens on Redis broker
+- FastAPI: HTTP on port 8000
 
-- Celery worker (background)
-- FastAPI server on port 8000
-
-### Option B: Separate Processes
-
-Terminal 1:
-
-```bash
-source venv/bin/activate
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
-
-Terminal 2:
-
-```bash
-source venv/bin/activate
-celery -A app.workers.celery_app worker --loglevel=info
-```
-
-## Docker and Compose
+### Docker Deployment
 
 ```bash
 docker-compose up --build
 ```
 
-Use for local reproducibility and dependency parity.
+Includes local Redis instance for broker testing.
 
-## Deployment Topology
+### Cloud Deployment
 
-Deploy as two services:
+#### Prerequisites
 
-- backend-api: FastAPI HTTP service
-- backend-worker: Celery worker service
+- Supabase project (PostgreSQL database, auth service)
+- Upstash Redis instance (rediss:// URL with TLS)
+- Google OAuth credentials (client_secrets.json)
+- Google OAuth token (token.json, obtained via setup script)
 
-Both services must share:
+#### Service Replication
 
-- same REDIS_URL
-- same Supabase credentials
-- same Google token secret source
+Create two workloads in your platform (Koyeb, Railway, Render, etc.):
 
-## API Summary
+**API Service**:
+```dockerfile
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app/ app/
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+```
 
-Primary route groups:
+**Worker Service**:
+```dockerfile
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app/ app/
+CMD ["celery", "-A", "app.workers.celery_app", "worker", "--loglevel=info"]
+```
 
-- /api/videos for listing, creating, updating, deleting records
-- /api/metadata for sanitize and rewrite actions
-- /api/upload for trigger, cancel, retry upload jobs
+Both services consume the same environment variables.
 
-Behavioral controls implemented:
+#### Secrets Management
 
-- cannot edit uploaded videos
-- cannot delete uploading/uploaded videos
-- idempotency guard for duplicate upload dispatch
+**Google OAuth Credentials**:
 
-## Worker Behavior
+Create a secret in your platform containing the OAuth client JSON file. Mount or inject as `/run/secrets/client_secrets.json`.
 
-Upload worker flow:
+Create another secret for the token JSON file. Mount or inject as `/run/secrets/token.json`.
 
-1. claim record using atomic status transition condition
-2. short-circuit if already cancelled or non-uploadable
-3. download media from Google Drive to temp file
-4. upload to YouTube with provided metadata
-5. persist uploaded state and youtube_video_id
-6. cleanup local temp file in finally block
+Set environment variables:
+```env
+GOOGLE_CREDENTIALS_FILE=/run/secrets/client_secrets.json
+GOOGLE_TOKEN_FILE=/run/secrets/token.json
+```
 
-Retry behavior:
+**Alternative**: Encode files as base64 and decode at startup (see root README).
 
-- exponential backoff for transient failures
-- permanent errors are marked failed directly
+## Configuration
 
-## Reliability and Performance Notes
+### Environment Variables
 
-- Celery configured to reduce Redis chatter by disabling task result backend writes.
-- worker prefetch set to 1 for predictable task consumption.
-- heartbeat interval tuned to reduce idle command volume.
+| Variable | Required | Example |
+|----------|----------|---------|
+| SUPABASE_URL | Yes | https://xyz.supabase.co |
+| SUPABASE_KEY | Yes | eyJ0eX... (service-role key) |
+| REDIS_URL | Yes | rediss://user:pass@host:port |
+| GOOGLE_CREDENTIALS_FILE | Yes | /run/secrets/client_secrets.json |
+| GOOGLE_TOKEN_FILE | Yes | /run/secrets/token.json |
+| GEMINI_API_KEY | No | ai-... (if using metadata rewrite) |
+| DEFAULT_CHANNEL_HANDLE | No | @MyChannel |
+| ALLOWED_DOMAINS | No | yoursite.com,support.com |
+
+### Celery Tuning
+
+Configured in `app/workers/celery_app.py`:
+
+- `task_ignore_result=True`: Disables Redis result backend writes (50% command reduction).
+- `broker_heartbeat=60`: Heartbeat every 60 seconds (vs default 2s).
+- `worker_prefetch_multiplier=1`: Consume one task at a time.
+- `task_acks_late=True`: Acknowledge after execution (fault-tolerant).
 
 ## Testing
 
-Run backend suite:
+### Unit Tests
 
 ```bash
-source venv/bin/activate
-python -m pytest -xvs
+python -m pytest tests/ -xvs
 ```
 
-Current test coverage validates:
+**Test Coverage**:
+- Metadata sanitization (URL/watermark removal, deduplication)
+- Gemini rewrite integration (mocked)
+- Upload idempotency (atomic state transitions)
+- Worker failure recovery (retry, permanent errors)
+- Video CRUD operations and validation
 
-- metadata sanitize/rewrite endpoints
-- upload trigger idempotency and cancellation
-- worker failure paths and cleanup
-- video listing and update behaviors
+### Integration Tests
+
+Run full stack locally:
+
+```bash
+./scripts/start_all.sh &
+# Wait for both services to be ready
+python tests/seed/insert_video.py
+# Monitor celery.log in logs/
+```
 
 ## Troubleshooting
 
-### Video not downloading to temp
+### Service Won't Start
 
-Check worker log for skipped claim message. If status is already uploading/uploaded/cancelled, worker intentionally exits before download.
+**FastAPI**:
+- Check port 8000 is free: `lsof -i :8000`
+- Verify venv activated: `which python`
 
-### Gemini errors
+**Celery**:
+- Check Redis connectivity: `redis-cli -u $REDIS_URL ping`
+- Check app imports: `python -c 'from app.workers.celery_app import celery_app'`
 
-- 404 model not found: verify model name and API version support.
-- 429 quota exhausted: upgrade plan or throttle rewrite usage.
+### Videos Not Downloading
 
-### YouTube upload quota exhausted
+Check worker logs: `tail -f logs/celery.log`
 
-Daily quota is managed by Google. Wait for reset or request increased quota.
+Expected messages:
+- `Starting Drive download` indicates claim succeeded.
+- `Skipping: Video is not in an uploadable state` indicates status guard triggered (expected if record changed).
 
-### Redis command spikes
+### Authentication Failures
 
-Ensure worker is not left running idle unnecessarily and verify tuned Celery settings are active.
+Verify Google OAuth setup:
+```bash
+python scripts/setup_google_auth.py
+```
 
-## Security and Compliance
+Check token is not expired:
+```python
+from app.services.google_auth import get_google_credentials
+creds = get_google_credentials()
+print(f"Valid: {creds.valid}, Expired: {creds.expired}")
+```
 
-- never expose SUPABASE service role key in frontend
-- protect OAuth token and refresh token as high-sensitivity secrets
-- enforce HTTPS and secure secret storage in production
-- redact logs that may contain external API payloads
+### Redis Connection Errors
+
+If using Upstash:
+- Ensure URL is `rediss://` (not `redis://`).
+- Ensure `?ssl_cert_reqs=CERT_NONE` suffix if needed (check Upstash console).
+- Test locally: `redis-cli -u "$REDIS_URL" ping`
+
+## Performance Monitoring
+
+### Metrics to Track
+
+- Queue depth: Number of pending tasks.
+- Worker utilization: Active tasks / worker count.
+- Error rate: Failed tasks / total tasks.
+- Upload duration: YouTube API latency.
+- Redis command latency: Broker throughput.
+
+### Optimization Levers
+
+- **Increase workers**: Horizontal scaling for queue throughput.
+- **Increase concurrency**: `celery worker -c 4` for CPU-bound rewrite tasks.
+- **Adjust heartbeat**: Lower for real-time responsiveness, raise for minimal overhead.
+- **Monitor Upstash quota**: Set alerts on command usage.
+
+## Security Considerations
+
+- Service role key (`SUPABASE_KEY`) never exposed in frontend or client distribution.
+- Google tokens stored with restricted file permissions, never in logs.
+- Temporary video files stored in `/tmp` with restrictive umask.
+- All external API calls use client libraries with built-in TLS verification.
+
+## Deployment Checklist
+
+- [ ] Reserve Supabase project and initialize schema
+- [ ] Provision Upstash Redis instance
+- [ ] Create Google OAuth app and download credentials
+- [ ] Run `setup_google_auth.py` to generate token
+- [ ] Create API service container and deploy
+- [ ] Create worker service container and deploy
+- [ ] Monitor logs for connection errors
+- [ ] Test upload flow end-to-end
+- [ ] Set up alerting for error rates and queue depth
