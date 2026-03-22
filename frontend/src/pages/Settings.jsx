@@ -25,36 +25,36 @@ export default function Settings() {
 
   return (
     <Layout>
-      <div className="max-w-xl">
-        <div className="mb-6">
-          <h2 className="text-2xl font-bold text-slate-100">Settings</h2>
+      <div className="max-w-2xl">
+        <div className="mb-6 bg-gradient-to-r from-[#1a2236]/50 to-[#161b27]/30 rounded-xl px-5 py-4 border border-indigo-500/10">
+          <h2 className="text-2xl font-bold bg-gradient-to-r from-slate-100 to-slate-300 bg-clip-text text-transparent">Settings</h2>
           <p className="text-slate-400 text-sm mt-1">Stored locally in your browser</p>
         </div>
 
         <form onSubmit={handleSave} className="space-y-5">
           {/* Auto Upload */}
-          <div className="bg-[#1a2236] border border-[#2a3448] rounded-xl p-6 space-y-4">
+          <div className="bg-gradient-to-br from-[#1a2236] to-[#161b27] border border-indigo-500/20 rounded-2xl p-6 space-y-4 shadow-lg shadow-indigo-500/5">
             <h3 className="text-slate-200 font-semibold text-sm uppercase tracking-wider">Upload Mode</h3>
 
             <label className="flex items-center justify-between cursor-pointer">
               <div>
                 <p className="text-slate-200 text-sm font-medium">Auto-Upload Mode</p>
                 <p className="text-slate-500 text-xs mt-0.5">
-                  Automatically trigger upload when a video reaches <code className="text-slate-400">ready_to_upload</code>
+                  Automatically trigger upload when a video reaches <code className="text-slate-400 bg-slate-800/40 px-1.5 py-0.5 rounded text-xs">ready_to_upload</code>
                 </p>
               </div>
               <div
                 onClick={handleToggleAutoUpload}
-                className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer ${form.autoUploadEnabled ? 'bg-indigo-600' : 'bg-slate-700'}`}
+                className={`relative w-11 h-6 rounded-full transition-all duration-200 cursor-pointer shadow-md ${form.autoUploadEnabled ? 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-indigo-500/30' : 'bg-slate-700 shadow-slate-800'}`}
               >
                 <span
-                  className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transform transition-transform ${form.autoUploadEnabled ? 'translate-x-5' : 'translate-x-0.5'}`}
+                  className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transform transition-transform duration-200 ${form.autoUploadEnabled ? 'translate-x-5' : 'translate-x-0.5'}`}
                 />
               </div>
             </label>
 
             <div>
-              <label className="block text-slate-400 text-xs mb-1.5 font-medium">
+              <label className="block text-slate-400 text-xs mb-1.5 font-semibold">
                 Poll Interval (seconds)
               </label>
               <input
@@ -63,42 +63,42 @@ export default function Settings() {
                 max={300}
                 value={form.pollIntervalSeconds}
                 onChange={(e) => handleChange('pollIntervalSeconds', parseInt(e.target.value) || 10)}
-                className="bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-200 rounded-lg px-3 py-2 text-sm outline-none w-32"
+                className="bg-[#0f1117]/60 border border-slate-700/40 focus:border-indigo-500/60 text-slate-200 rounded-lg px-3 py-2 text-sm outline-none w-32 transition-colors"
               />
             </div>
           </div>
 
           {/* Default Metadata */}
-          <div className="bg-[#1a2236] border border-[#2a3448] rounded-xl p-6 space-y-4">
+          <div className="bg-gradient-to-br from-[#1a2236] to-[#161b27] border border-indigo-500/20 rounded-2xl p-6 space-y-4 shadow-lg shadow-indigo-500/5">
             <h3 className="text-slate-200 font-semibold text-sm uppercase tracking-wider">Default Append Metadata</h3>
             <p className="text-slate-500 text-xs">Used automatically when clicking "Sanitize &amp; Append" in the video editor.</p>
 
             <div>
-              <label className="block text-slate-400 text-xs mb-1.5 font-medium">Default Extra Tags</label>
+              <label className="block text-slate-400 text-xs mb-1.5 font-semibold">Default Extra Tags</label>
               <input
                 type="text"
                 placeholder="tag1, tag2, tutorial"
                 value={form.defaultExtraTags}
                 onChange={(e) => handleChange('defaultExtraTags', e.target.value)}
-                className="w-full bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-200 rounded-lg px-3 py-2 text-sm outline-none placeholder:text-slate-600"
+                className="w-full bg-[#0f1117]/60 border border-slate-700/40 focus:border-indigo-500/60 text-slate-200 rounded-lg px-3 py-2 text-sm outline-none placeholder:text-slate-600 transition-colors"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 text-xs mb-1.5 font-medium">Default Extra Description</label>
+              <label className="block text-slate-400 text-xs mb-1.5 font-semibold">Default Extra Description</label>
               <textarea
                 rows={4}
                 placeholder="Follow me on socials…&#10;📸 Instagram: @handle"
                 value={form.defaultExtraDescription}
                 onChange={(e) => handleChange('defaultExtraDescription', e.target.value)}
-                className="w-full bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-200 rounded-lg px-3 py-2 text-sm outline-none resize-y placeholder:text-slate-600"
+                className="w-full bg-[#0f1117]/60 border border-slate-700/40 focus:border-indigo-500/60 text-slate-200 rounded-lg px-3 py-2 text-sm outline-none resize-y placeholder:text-slate-600 transition-colors"
               />
             </div>
           </div>
 
           <button
             type="submit"
-            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2.5 rounded-lg transition-colors"
+            className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-semibold py-2.5 rounded-lg transition-all duration-200 shadow-lg shadow-indigo-500/30"
           >
             💾 Save Settings
           </button>

@@ -42,7 +42,7 @@ function TagInput({ value, onChange }) {
         onChange={(e) => setInput(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(input) } }}
         onBlur={() => { if (input.trim()) addTag(input) }}
-        className="w-full bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-200 rounded-lg px-3 py-2 text-sm outline-none placeholder:text-slate-600"
+        className="w-full bg-[#0f1117]/60 border border-slate-700/40 focus:border-indigo-500/60 text-slate-200 rounded-lg px-3 py-2 text-sm outline-none placeholder:text-slate-600 transition-colors"
       />
     </div>
   )
@@ -180,10 +180,10 @@ export default function VideoDetail() {
   return (
     <Layout>
       {/* Header */}
-      <div className="flex items-start justify-between gap-4 mb-6">
+      <div className="flex items-start justify-between gap-4 mb-6 bg-gradient-to-r from-[#1a2236]/50 to-[#161b27]/30 rounded-xl px-5 py-4 border border-indigo-500/10">
         <div>
           <button onClick={() => navigate('/')} className="text-slate-500 hover:text-slate-300 text-sm mb-2 block transition-colors">← Dashboard</button>
-          <h2 className="text-xl font-bold text-slate-100 leading-snug">{video?.title || 'Untitled Video'}</h2>
+          <h2 className="text-xl font-bold bg-gradient-to-r from-slate-100 to-slate-300 bg-clip-text text-transparent leading-snug">{video?.title || 'Untitled Video'}</h2>
         </div>
         <StatusBadge status={video?.status} />
       </div>
@@ -193,45 +193,45 @@ export default function VideoDetail() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Editor */}
         <div className="lg:col-span-2 space-y-5">
-          <div className="bg-[#1a2236] border border-[#2a3448] rounded-xl p-6 space-y-5">
+          <div className="bg-gradient-to-br from-[#1a2236] to-[#161b27] border border-indigo-500/20 rounded-2xl p-6 space-y-5 shadow-lg shadow-indigo-500/5">
             {!isEditable && (
-              <div className="bg-yellow-900/20 border border-yellow-700/30 rounded-lg p-3 mb-3">
-                <p className="text-yellow-400 text-xs font-medium">⚠ This video has been uploaded and cannot be edited.</p>
+              <div className="bg-gradient-to-r from-amber-500/10 to-orange-500/10 border border-amber-500/30 rounded-lg p-3 mb-3">
+                <p className="text-amber-400 text-xs font-semibold">⚠ This video has been uploaded and cannot be edited.</p>
               </div>
             )}
             <h3 className="text-slate-200 font-semibold text-sm uppercase tracking-wider">Metadata</h3>
 
             {/* Title */}
             <div>
-              <label className="block text-slate-400 text-xs mb-1.5 font-medium">Title <span className="text-slate-600">(max 100 chars)</span></label>
+              <label className="block text-slate-400 text-xs mb-1.5 font-semibold">Title <span className="text-slate-600">(max 100 chars)</span></label>
               <input
                 type="text"
                 value={title}
                 maxLength={100}
                 disabled={!isEditable}
                 onChange={(e) => { setTitle(e.target.value); setDirty(true) }}
-                className="w-full bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full bg-[#0f1117]/60 border border-slate-700/40 focus:border-indigo-500/60 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               />
-              <p className={`text-xs mt-1 text-right ${title.length > 90 ? 'text-orange-400' : 'text-slate-600'}`}>{title.length}/100</p>
+              <p className={`text-xs mt-1 text-right ${title.length > 90 ? 'text-amber-400' : 'text-slate-600'}`}>{title.length}/100</p>
             </div>
 
             {/* Description */}
             <div>
-              <label className="block text-slate-400 text-xs mb-1.5 font-medium">Description <span className="text-slate-600">(max 5000 chars)</span></label>
+              <label className="block text-slate-400 text-xs mb-1.5 font-semibold">Description <span className="text-slate-600">(max 5000 chars)</span></label>
               <textarea
                 rows={8}
                 value={description}
                 maxLength={5000}
                 disabled={!isEditable}
                 onChange={(e) => { setDescription(e.target.value); setDirty(true) }}
-                className="w-full bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none resize-y font-mono disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full bg-[#0f1117]/60 border border-slate-700/40 focus:border-indigo-500/60 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none resize-y font-mono disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               />
-              <p className={`text-xs mt-1 text-right ${description.length > 4800 ? 'text-orange-400' : 'text-slate-600'}`}>{description.length}/5000</p>
+              <p className={`text-xs mt-1 text-right ${description.length > 4800 ? 'text-amber-400' : 'text-slate-600'}`}>{description.length}/5000</p>
             </div>
 
             {/* Tags */}
             <div>
-              <label className="block text-slate-400 text-xs mb-1.5 font-medium">Tags</label>
+              <label className="block text-slate-400 text-xs mb-1.5 font-semibold">Tags</label>
               {!isEditable ? (
                 <div className="flex flex-wrap gap-1.5">
                   {tags.map((tag) => (
@@ -246,13 +246,13 @@ export default function VideoDetail() {
             </div>
 
             {/* Action buttons */}
-            <div className="flex flex-wrap gap-3 pt-2 border-t border-[#2a3448]">
+            <div className="flex flex-wrap gap-3 pt-2 border-t border-slate-700/40">
               {isEditable && (
                 <>
                   <button
                     onClick={handleSave}
                     disabled={saving || !dirty}
-                    className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2"
+                    className="px-5 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg transition-all duration-200 flex items-center gap-2 shadow-lg shadow-indigo-500/30"
                   >
                     {saving ? <><Spinner size="sm" /> Saving…</> : '💾 Save Changes'}
                   </button>
@@ -260,7 +260,7 @@ export default function VideoDetail() {
                   <button
                     onClick={handleSanitize}
                     disabled={sanitizing}
-                    className="px-5 py-2 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-slate-200 text-sm font-medium rounded-lg transition-colors flex items-center gap-2"
+                    className="px-5 py-2 bg-slate-700/60 hover:bg-slate-600/60 disabled:opacity-50 text-slate-200 text-sm font-semibold rounded-lg transition-all duration-200 flex items-center gap-2 border border-slate-600/30"
                   >
                     {sanitizing ? <><Spinner size="sm" /> Sanitizing…</> : '✨ Sanitize & Append'}
                   </button>
@@ -268,7 +268,7 @@ export default function VideoDetail() {
                   <button
                     onClick={handleRewrite}
                     disabled={rewriting}
-                    className="px-5 py-2 bg-violet-700 hover:bg-violet-600 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2"
+                    className="px-5 py-2 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-all duration-200 flex items-center gap-2 shadow-lg shadow-violet-500/30"
                   >
                     {rewriting ? <><Spinner size="sm" /> Rewriting…</> : '🤖 Rewrite With Gemini'}
                   </button>
@@ -278,7 +278,7 @@ export default function VideoDetail() {
                 <button
                   onClick={handleDelete}
                   disabled={saving}
-                  className="px-5 py-2 bg-red-700 hover:bg-red-600 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2 ml-auto"
+                  className="px-5 py-2 bg-red-700/60 hover:bg-red-600/60 disabled:opacity-50 text-red-100 text-sm font-semibold rounded-lg transition-all duration-200 flex items-center gap-2 ml-auto border border-red-600/30"
                 >
                   {saving ? <><Spinner size="sm" /> Deleting…</> : '🗑 Delete Video'}
                 </button>
@@ -290,37 +290,37 @@ export default function VideoDetail() {
         {/* Sidebar */}
         <div className="space-y-4">
           {/* Upload Control */}
-          <div className="bg-[#1a2236] border border-[#2a3448] rounded-xl p-5">
+          <div className="bg-gradient-to-br from-[#1a2236] to-[#161b27] border border-indigo-500/20 rounded-2xl p-5 shadow-lg shadow-indigo-500/5">
             <h3 className="text-slate-200 font-semibold text-sm uppercase tracking-wider mb-4">Upload Control</h3>
             {isCompleted && video.youtube_video_id ? (
               <div className="space-y-2">
-                <p className="text-green-400 text-sm font-medium">✓ Uploaded to YouTube</p>
+                <p className="text-emerald-400 text-sm font-semibold">✓ Uploaded to YouTube</p>
                 <a
                   href={`https://www.youtube.com/watch?v=${video.youtube_video_id}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-2 text-indigo-400 hover:text-indigo-300 text-sm underline"
+                  className="inline-flex items-center gap-2 text-indigo-400 hover:text-indigo-300 text-sm font-semibold underline"
                 >
                   ▶ View on YouTube ↗
                 </a>
               </div>
             ) : video?.status === 'uploading' ? (
               <div className="space-y-3">
-                <div className="flex items-center gap-2 text-indigo-300 text-sm">
+                <div className="flex items-center gap-2 text-indigo-300 text-sm font-semibold">
                   <Spinner size="sm" /> Upload in progress…
                 </div>
                 <div className="flex gap-2">
                   <button
                     onClick={reload}
                     disabled={loading}
-                    className="flex-1 px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm disabled:opacity-50"
+                    className="flex-1 px-3 py-2 rounded-lg bg-slate-700/60 hover:bg-slate-600/60 text-slate-200 text-sm font-semibold disabled:opacity-50 border border-slate-600/30 transition-all"
                   >
                     Refresh
                   </button>
                   <button
                     onClick={handleCancelUpload}
                     disabled={uploading}
-                    className="flex-1 px-3 py-2 rounded-lg bg-red-800 hover:bg-red-700 text-red-100 text-sm disabled:opacity-50"
+                    className="flex-1 px-3 py-2 rounded-lg bg-red-700/60 hover:bg-red-600/60 text-red-100 text-sm font-semibold disabled:opacity-50 border border-red-600/30 transition-all"
                   >
                     Cancel
                   </button>
@@ -330,29 +330,29 @@ export default function VideoDetail() {
               <button
                 onClick={handleUpload}
                 disabled={!canUpload || uploading}
-                className="w-full bg-green-700 hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium py-2.5 rounded-lg text-sm transition-colors flex items-center justify-center gap-2"
+                className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-2.5 rounded-lg text-sm transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/30"
               >
                 {uploading ? <><Spinner size="sm" /> Queueing…</> : '🚀 Approve & Upload'}
               </button>
             )}
             {video?.status === 'failed' || video?.status === 'cancelled' ? (
-              <div className="mt-3 pt-3 border-t border-[#2a3448]">
+              <div className="mt-3 pt-3 border-t border-slate-700/40">
                 <button
                   onClick={handleRetryUpload}
                   disabled={uploading}
-                  className="w-full bg-orange-700 hover:bg-orange-600 disabled:opacity-50 text-white font-medium py-2.5 rounded-lg text-sm transition-colors flex items-center justify-center gap-2"
+                  className="w-full bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg text-sm transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-amber-500/30"
                 >
                   {uploading ? <><Spinner size="sm" /> Retrying…</> : '🔄 Retry Upload'}
                 </button>
               </div>
             ) : null}
             {!canUpload && !isCompleted && video?.status !== 'uploading' && (
-              <p className="text-slate-500 text-xs mt-2">Cannot upload in <code className="text-slate-400">{video?.status}</code> state.</p>
+              <p className="text-slate-500 text-xs mt-2">Cannot upload in <code className="text-slate-400 font-mono">{video?.status}</code> state.</p>
             )}
           </div>
 
           {/* Telemetry */}
-          <div className="bg-[#1a2236] border border-[#2a3448] rounded-xl p-5 space-y-3">
+          <div className="bg-gradient-to-br from-[#1a2236] to-[#161b27] border border-indigo-500/20 rounded-2xl p-5 space-y-3 shadow-lg shadow-indigo-500/5">
             <h3 className="text-slate-200 font-semibold text-sm uppercase tracking-wider">Details</h3>
             {[
               ['Drive File ID', video?.drive_file_id],
@@ -363,14 +363,14 @@ export default function VideoDetail() {
               ['Upload Completed', fmtDate(video?.upload_completed_at)],
             ].map(([label, val]) => (
               <div key={label}>
-                <p className="text-slate-500 text-xs">{label}</p>
+                <p className="text-slate-500 text-xs font-semibold">{label}</p>
                 <p className="text-slate-300 text-sm font-mono break-all">{val || '—'}</p>
               </div>
             ))}
             {video?.last_error && (
               <div>
-                <p className="text-red-400 text-xs">Last Error</p>
-                <p className="text-red-300 text-xs font-mono mt-1 bg-red-900/20 p-2 rounded">{video.last_error}</p>
+                <p className="text-red-400 text-xs font-semibold">Last Error</p>
+                <p className="text-red-300 text-xs font-mono mt-1 bg-red-900/20 p-2 rounded border border-red-700/20">{video.last_error}</p>
               </div>
             )}
           </div>

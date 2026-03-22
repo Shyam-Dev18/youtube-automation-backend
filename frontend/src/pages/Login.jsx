@@ -50,22 +50,33 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0f1117] px-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0f1117] via-[#1a1f2e] to-[#0f1117] px-4">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="text-center mb-8">
-          <div className="w-14 h-14 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center mx-auto mb-4">
-            <span className="text-2xl">🎬</span>
+          <div className="relative inline-block mb-4">
+            <div className="absolute inset-0 bg-gradient-to-r from-indigo-500 to-purple-500 rounded-2xl blur-md opacity-75 w-14 h-14"></div>
+            <div className="relative bg-[#0f1117] rounded-2xl p-3 w-14 h-14 flex items-center justify-center mx-auto">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <polygon points="12,4 20,10 20,14 12,20 4,14 4,10" fill="url(#grad1)"/>
+                <defs>
+                  <linearGradient id="grad1" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" style={{stopColor:'#fbbf24',stopOpacity:1}} />
+                    <stop offset="100%" style={{stopColor:'#f59e0b',stopOpacity:1}} />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </div>
           </div>
-          <h1 className="text-2xl font-bold text-slate-100">YT Automation</h1>
+          <h1 className="text-2xl font-bold bg-gradient-to-r from-indigo-300 via-purple-300 to-indigo-400 bg-clip-text text-transparent">YouTube AI</h1>
           <p className="text-slate-400 text-sm mt-1">Sign in to manage your uploads</p>
         </div>
 
         {/* Card */}
-        <div className="bg-[#1a2236] border border-[#2a3448] rounded-2xl p-8 shadow-2xl">
+        <div className="bg-gradient-to-br from-[#1a2236] to-[#161b27] border border-indigo-500/20 rounded-2xl p-8 shadow-2xl shadow-indigo-500/20">
           <form onSubmit={handleLogin} className="space-y-5">
             <div>
-              <label className="block text-slate-300 text-sm font-medium mb-2" htmlFor="email">Email</label>
+              <label className="block text-slate-300 text-sm font-semibold mb-2" htmlFor="email">Email Address</label>
               <input
                 id="email"
                 type="email"
@@ -73,12 +84,12 @@ export default function Login() {
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none transition-colors placeholder:text-slate-600"
+                className="w-full bg-[#0f1117]/60 border border-slate-700/40 focus:border-indigo-500/60 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none transition-colors placeholder:text-slate-600"
                 placeholder="you@example.com"
               />
             </div>
             <div>
-              <label className="block text-slate-300 text-sm font-medium mb-2" htmlFor="password">Password</label>
+              <label className="block text-slate-300 text-sm font-semibold mb-2" htmlFor="password">Password</label>
               <input
                 id="password"
                 type="password"
@@ -86,21 +97,23 @@ export default function Login() {
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-[#0f1117] border border-[#2a3448] focus:border-indigo-500 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none transition-colors placeholder:text-slate-600"
+                className="w-full bg-[#0f1117]/60 border border-slate-700/40 focus:border-indigo-500/60 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none transition-colors placeholder:text-slate-600"
                 placeholder="••••••••"
               />
             </div>
 
             {error && (
-              <p className="text-red-400 text-sm bg-red-900/20 border border-red-700/30 rounded-lg px-3 py-2">{error}</p>
+              <div className="text-red-400 text-sm bg-gradient-to-r from-red-500/10 to-orange-500/10 border border-red-500/30 rounded-lg px-4 py-3 font-medium">
+                {error}
+              </div>
             )}
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2"
+              className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-2.5 rounded-lg transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/30"
             >
-              {loading ? <><Spinner size="sm" /> Signing in…</> : 'Sign In'}
+              {loading ? <><Spinner size="sm" /> Signing in…</> : '🚀 Sign In'}
             </button>
           </form>
         </div>

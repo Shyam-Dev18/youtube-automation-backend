@@ -14,8 +14,11 @@ export default function VideoCard({ video }) {
   return (
     <Link
       to={`/video/${video.id}`}
-      className="block p-5 rounded-xl bg-[#1a2236] border border-[#2a3448] hover:border-indigo-500/50 hover:bg-[#1e2a40] transition-all group"
+      className="block p-5 rounded-2xl bg-gradient-to-br from-[#1a2236] to-[#161b27] border border-slate-700/40 hover:border-indigo-500/60 hover:shadow-xl hover:shadow-indigo-500/10 transition-all duration-300 group overflow-hidden relative"
     >
+      {/* Gradient overlay on hover */}
+      <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/0 to-purple-500/0 group-hover:from-indigo-500/5 group-hover:to-purple-500/5 transition-all duration-300 pointer-events-none"></div>
+      <div className="relative z-10">
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
           <h3 className="text-slate-100 font-medium truncate group-hover:text-indigo-300 transition-colors">
@@ -45,8 +48,9 @@ export default function VideoCard({ video }) {
         <p className="mt-2 text-xs text-red-400 truncate">⚠ {video.last_error}</p>
       )}
       {video.youtube_video_id && (
-        <p className="mt-2 text-xs text-green-400">▶ YouTube: {video.youtube_video_id}</p>
+        <p className="mt-2 text-xs text-emerald-400 font-semibold">▶ Published to YouTube</p>
       )}
+      </div>
     </Link>
   )
 }
