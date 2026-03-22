@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+supabase
+pydantic
+pydantic-settings
+pytest
+httpx
+pytest-asyncio
+google-generativeai
+google-api-python-client
+google-auth-oauthlib
+google-auth-httplib2
+celery
+redis

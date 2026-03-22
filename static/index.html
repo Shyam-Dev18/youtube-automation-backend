@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YouTube Upload Review UI</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f9fafb; padding: 2rem; color: #111827; }
+        .container { max-width: 800px; margin: 0 auto; }
+        .video-card { background: white; border: 1px solid #e5e7eb; border-radius: 8px; padding: 1.5rem; margin-bottom: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        h1 { font-size: 1.5rem; font-weight: 600; margin-bottom: 1.5rem; }
+        .title { font-weight: 600; font-size: 1.1rem; margin-bottom: 0.5rem; }
+        .description { font-size: 0.9rem; color: #4b5563; margin-bottom: 1rem; white-space: pre-wrap; }
+        .status { display: inline-block; padding: 0.25rem 0.5rem; border-radius: 9999px; font-size: 0.8rem; font-weight: 500; background: #dbeafe; color: #1e40af; }
+        .status.failed { background: #fee2e2; color: #b91c1c; }
+        .status.uploading { background: #fef3c7; color: #92400e; }
+        .status.uploaded { background: #d1fae5; color: #065f46; }
+        .actions { margin-top: 1rem; display: flex; gap: 0.5rem; }
+        button { background: #2563eb; color: white; border: none; padding: 0.5rem 1rem; border-radius: 4px; cursor: pointer; font-size: 0.9rem; font-weight: 500; }
+        button:hover { background: #1d4ed8; }
+        button.rewrite { background: #8b5cf6; }
+        button.rewrite:hover { background: #7c3aed; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Pending Videos Review Queue</h1>
+        <div id="video-list">Fetching videos...</div>
+    </div>
+
+    <script>
+        async function loadVideos() {
+            try {
+                // List route is defined as / in router, so suffix/ is correct for the mounted prefix
+                const response = await fetch('/api/videos/');
+                const data = await response.json();
+                const list = document.getElementById('video-list');
+                
+                if (data.length === 0) {
+                    list.innerHTML = '<p>No pending videos to review.</p>';
+                    return;
+                }
+
+                list.innerHTML = data.map(v => `
+                    <div class="video-card" id="card-${v.id}">
+                        <div class="title" id="title-${v.id}">${v.title || 'Untitled'}</div>
+                        <span class="status ${v.status}">${v.status}</span>
+                        <div class="description" id="desc-${v.id}">${v.description || 'No description available'}</div>
+                        <div class="actions">
+                            <button class="rewrite" onclick="sanitizeMetadata('${v.id}')" ${v.status !== 'pending_review' ? 'disabled' : ''}>Sanitize & Append</button>
+                            <button onclick="approveAndUpload('${v.id}')" ${v.status !== 'pending_review' && v.status !== 'ready_to_upload' ? 'disabled' : ''}>Approve & Upload</button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                document.getElementById('video-list').innerHTML = `<p style="color:red">Failed to load videos: ${err.message}</p>`;
+            }
+        }
+
+        async function sanitizeMetadata(id) {
+            const currentTitle = document.getElementById(`title-${id}`).innerText;
+            const currentDesc = document.getElementById(`desc-${id}`).innerText;
+            
+            try {
+                const button = document.querySelector(`#card-${id} .rewrite`);
+                button.innerText = 'Sanitizing...';
+                button.disabled = true;
+
+                // Call the new Sanitize endpoint instead of AI Rewrite
+                const response = await fetch('/api/metadata/sanitize', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        title: currentTitle, 
+                        description: currentDesc,
+                        extra_description: "Check out more videos on my channel!",
+                        extra_tags: ["automation", "content-creator"]
+                    })
+                });
+
+                if (!response.ok) {
+                    const errorMsg = await response.json();
+                    throw new Error(errorMsg.detail || 'Sanitization failed');
+                }
+
+                const data = await response.json();
+                
+                // Save it back to backend - Remove trailing slash for /{id}
+                const saveRes = await fetch(`/api/videos/${id}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title: data.title, description: data.description, tags: data.tags })
+                });
+
+                if (!saveRes.ok) throw new Error("Failed to save sanitized metadata");
+
+                alert("Metadata sanitized and saved successfully!");
+                loadVideos();
+            } catch (err) {
+                alert(`Error: ${err.message}`);
+                loadVideos(); 
+            }
+        }
+
+        async function approveAndUpload(id) {
+            try {
+                const button = document.querySelector(`#card-${id} button:not(.rewrite)`);
+                button.disabled = true;
+                
+                // Remove trailing slash for /{id}
+                const response = await fetch(`/api/upload/${id}`, { method: 'POST' });
+                if (!response.ok) {
+                    const errorMsg = await response.json();
+                    throw new Error(errorMsg.detail || 'Upload triggering failed');
+                }
+                alert("Upload background worker successfully queued!");
+                loadVideos();
+            } catch (err) {
+                alert(`Error: ${err.message}`);
+                loadVideos();
+            }
+        }
+
+        loadVideos();
+    </script>
+</body>
+</html>
