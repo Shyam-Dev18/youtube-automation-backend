@@ -1,93 +1,158 @@
-# YouTube Automation — React Frontend
+# Frontend Application Guide
 
-A modern, dark-themed React dashboard to review, sanitize, and upload YouTube videos.
-Built with **Vite + React + Tailwind CSS + Supabase Auth**.
+React-based operations dashboard for managing an AI-assisted YouTube publishing pipeline.
 
----
+## Purpose
 
-## Local Development
+This frontend is an authenticated control plane for:
 
-### 1. Install dependencies
+- ingesting new video records
+- reviewing and editing metadata
+- applying sanitization and AI rewrite operations
+- dispatching uploads and monitoring status
+- retrying failed jobs and cancelling in-flight jobs
 
-```bash
-cd frontend
-npm install
-```
+The interface is designed for operational reliability, not only visual presentation.
 
-### 2. Configure environment
+## Technology Stack
+
+- React 19
+- Vite 8
+- React Router
+- Supabase JS auth client
+- Axios API client with token interceptor
+- Tailwind-style utility CSS
+
+## Functional Highlights
+
+- secure login flow with Supabase Auth
+- queue-first dashboard with status filtering
+- on-demand inclusion of uploaded records for performance
+- detailed per-video editor and telemetry panel
+- guardrails that disable edit actions for already uploaded videos
+- contextual controls for retry and cancellation
+
+## Environment Configuration
+
+Create frontend .env from example:
 
 ```bash
 cp .env.example .env
 ```
 
-Edit `.env`:
+Required values:
 
-```
+```env
 VITE_API_URL=http://localhost:8000
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key
+VITE_SUPABASE_URL=
+VITE_SUPABASE_ANON_KEY=
 ```
 
-### 3. Make sure the backend is running
+Guidelines:
+
+- use anon key only on frontend
+- never place service-role keys in client env
+- ensure VITE_API_URL targets deployed backend URL in production
+
+## Local Development
 
 ```bash
-# From frontend/
-../backend/scripts/start_all.sh
-```
-
-### 4. Start the frontend
-
-```bash
+cd frontend
+npm install
 npm run dev
-# → http://localhost:5173
 ```
 
----
+Default local URL: http://localhost:5173
 
-## Project Structure
+Backend must be active at VITE_API_URL.
+
+## Build and Verification
+
+```bash
+npm run build
+npm run preview
+```
+
+Use this before deployment to validate production bundle behavior.
+
+## Source Layout
 
 ```
 src/
 ├── lib/
-│   ├── api.js          Centralized axios client (auto-injects auth token)
-│   ├── supabase.js     Supabase client for auth
-│   └── settings.js     localStorage-backed settings helper
+│   ├── api.js            # Axios client + auth header injection
+│   ├── supabase.js       # Supabase browser client
+│   └── settings.js       # local settings and persistence helpers
 ├── hooks/
-│   ├── useVideos.js    Fetch video list by status
-│   ├── useVideo.js     Single video mutations (save, sanitize, upload)
-│   └── useAutoUpload.js Polling hook for auto-upload mode
+│   ├── useVideos.js      # collection queries and filters
+│   ├── useVideo.js       # single video actions and optimistic updates
+│   └── useAutoUpload.js  # polling and auto-upload orchestration
 ├── components/
-│   ├── Layout.jsx, StatusBadge.jsx, VideoCard.jsx
-│   ├── Spinner.jsx, ErrorBanner.jsx, Pagination.jsx
+│   ├── Layout.jsx
+│   ├── VideoCard.jsx
+│   ├── StatusBadge.jsx
+│   ├── Pagination.jsx
+│   ├── Spinner.jsx
+│   └── ErrorBanner.jsx
 └── pages/
-    ├── Login.jsx        Auth gate (Supabase email/password)
-    ├── Dashboard.jsx    Video grid with filters & search
-    ├── VideoDetail.jsx  Metadata editor + upload control
-    └── Settings.jsx     Auto-upload, default tags/desc
+    ├── Login.jsx
+    ├── Dashboard.jsx
+    ├── VideoDetail.jsx
+    └── Settings.jsx
 ```
 
----
+## Integration Contracts
 
-## Deploying to Vercel
+Frontend consumes backend APIs under /api:
 
-1. Push repo to GitHub (`frontend/` included).
-2. Create a new project on [vercel.com](https://vercel.com).
-3. Set **Root Directory** to `frontend`.
-4. Add **Environment Variables** in Vercel project settings:
-   - `VITE_API_URL` → your Koyeb backend URL (e.g. `https://your-app.koyeb.app`)
-   - `VITE_SUPABASE_URL` → Supabase project URL
-   - `VITE_SUPABASE_ANON_KEY` → Supabase anon key
-5. Deploy.
+- /api/videos
+- /api/metadata
+- /api/upload
 
----
+Auth model:
 
-## Production Stack
+- user signs in via Supabase
+- access token is attached to each API call
+- backend validates token before route execution
 
-| Layer       | Service               |
-| ----------- | --------------------- |
-| Frontend    | Vercel                |
-| API         | Koyeb (FastAPI)       |
-| Worker      | Koyeb (Celery)        |
-| Database    | Supabase (PostgreSQL) |
-| Auth        | Supabase Auth         |
-| Cache/Queue | Upstash Redis         |
+## UX Behavior of Critical States
+
+- uploaded videos are locked from metadata editing
+- uploading videos expose refresh/cancel controls
+- failed and cancelled videos expose retry controls
+- delete action is hidden for uploading/uploaded records
+
+These constraints prevent accidental mutation of terminal records.
+
+## Deployment
+
+Recommended host options:
+
+- Vercel
+- Netlify
+- Cloudflare Pages
+
+### Vercel Reference Setup
+
+1. Import repository.
+2. Set root directory to frontend.
+3. Build command: npm run build
+4. Output directory: dist
+5. Set env variables:
+   - VITE_API_URL
+   - VITE_SUPABASE_URL
+   - VITE_SUPABASE_ANON_KEY
+
+## Production Readiness Notes
+
+- avoid hardcoding environment-specific URLs
+- validate CORS on backend for deployed frontend domain
+- monitor client error rates for quota-related API failures
+- keep UI controls explicit for long-running background jobs
+
+## Recruiter-Facing Engineering Value
+
+- demonstrates full-stack integration across auth, queueing, AI, and media APIs
+- shows state-aware UX for asynchronous distributed workflows
+- includes production-oriented failure handling and control ergonomics
+- built as a modular frontend with composable hooks and API contracts
