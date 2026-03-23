@@ -15,10 +15,11 @@ def use_temp_settings_store(monkeypatch, tmp_path):
 def test_settings_get_defaults_with_auth_override(test_client):
     response = test_client.get("/api/settings/")
     assert response.status_code == 200
-    payload = response.json()
+    payload = response.json()["data"]
     assert "auto_upload_enabled" in payload
     assert "auto_upload_interval_seconds" in payload
     assert "video_privacy" in payload
+    assert "rate_limit_upload_per_minute" in payload
 
 
 def test_settings_put_updates_values_with_auth_override(test_client):
@@ -32,7 +33,7 @@ def test_settings_put_updates_values_with_auth_override(test_client):
         },
     )
     assert response.status_code == 200
-    body = response.json()
+    body = response.json()["data"]
     assert body["auto_upload_enabled"] is True
     assert body["auto_upload_interval_seconds"] == 600
     assert body["video_privacy"] == "unlisted"
@@ -57,6 +58,7 @@ def test_api_key_auth_allows_backend_client(monkeypatch):
         headers={"X-API-Key": "secret123"},
     )
     assert response.status_code == 404
+    assert response.json()["error"]["code"] == "resource_not_found"
 
     app.dependency_overrides = {}
     monkeypatch.setattr(settings, "BACKEND_API_KEY", "")
@@ -72,6 +74,7 @@ def test_api_key_auth_rejects_invalid_key(monkeypatch):
         headers={"X-API-Key": "wrong"},
     )
     assert response.status_code == 403
+    assert response.json()["error"]["code"] == "auth_invalid"
 
     app.dependency_overrides = {}
     monkeypatch.setattr(settings, "BACKEND_API_KEY", "")

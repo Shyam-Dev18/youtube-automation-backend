@@ -1,0 +1,11 @@
+{
+  "auto_upload_enabled": false,
+  "auto_upload_interval_seconds": 600,
+  "video_privacy": "private",
+  "default_extra_tags": "",
+  "default_extra_description": "",
+  "rate_limit_upload_per_minute": 25,
+  "rate_limit_metadata_per_minute": 20,
+  "rate_limit_general_per_minute": 120,
+  "updated_at": "2026-03-23T11:25:12.642329+00:00"
+}

@@ -1,11 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from typing import List, Optional
+from typing import Optional
 from supabase import Client
 from datetime import datetime, timezone
-from app.db.schemas import VideoResponse, VideoUpdate, VideoCreate
+from app.db.schemas import VideoUpdate, VideoCreate
 from app.db.client import get_supabase_client
 from app.services.processing.validator import validate_youtube_metadata, validate_drive_file_id
 from app.api.deps.auth import get_current_user
+from app.api.deps.rate_limit import persisted_rate_limit_dependency
+from app.api.response import error_detail, success_response
 
 router = APIRouter()
 
@@ -66,11 +68,17 @@ def _normalize_video_row(row: dict) -> dict:
         "updated_at": row.get("updated_at"),
     }
 
-@router.get("/{video_id}", response_model=VideoResponse)
+@router.get("/{video_id}")
 def get_video_by_id(
     video_id: str,
     supabase: Client = Depends(get_supabase_client),
     _user=Depends(get_current_user),
+    _rl=Depends(
+        persisted_rate_limit_dependency(
+            setting_key="rate_limit_general_per_minute",
+            default_limit=120,
+        )
+    ),
 ):
     """
     Get a single video by ID. Efficient endpoint for viewing video details.
@@ -79,20 +87,34 @@ def get_video_by_id(
     try:
         response = supabase.table("videos").select("*").eq("id", video_id).execute()
         if not response.data:
-            raise HTTPException(status_code=404, detail="Video not found")
-        return _normalize_video_row(response.data[0])
+            raise HTTPException(
+                status_code=404,
+                detail=error_detail(code="resource_not_found", message="Video not found"),
+            )
+        return success_response(data=_normalize_video_row(response.data[0]), message="Video loaded")
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+        raise HTTPException(
+            status_code=503,
+            detail=error_detail(code="dependency_unavailable", message="Database dependency unavailable"),
+        )
 
 
-@router.get("/", response_model=List[VideoResponse])
+@router.get("/")
 def list_videos(
     status: Optional[str] = Query(None, description="Filter by video status. Use 'all' to load all videos."),
     load_all: Optional[bool] = Query(False, description="Load all videos regardless of status"),
+    limit: int = Query(50, ge=1, le=200, description="Number of rows to return"),
+    offset: int = Query(0, ge=0, description="Row offset for pagination"),
     supabase: Client = Depends(get_supabase_client),
     _user=Depends(get_current_user),
+    _rl=Depends(
+        persisted_rate_limit_dependency(
+            setting_key="rate_limit_general_per_minute",
+            default_limit=120,
+        )
+    ),
 ):
     """
     Get videos with intelligent loading.
@@ -110,30 +132,53 @@ def list_videos(
         elif status and status != "all":
             # Filter by specific status
             if status not in VALID_STATUSES:
-                raise HTTPException(status_code=400, detail=f"Invalid status: {status}")
+                raise HTTPException(
+                    status_code=400,
+                    detail=error_detail(code="validation_failed", message=f"Invalid status: {status}"),
+                )
             query = query.eq("status", status)
         # else: load_all=true or status=all, so load everything
         
-        response = query.order("created_at", desc=True).execute()
+        response = query.order("created_at", desc=True).range(offset, offset + limit - 1).execute()
         
         data = response.data or []
         if not isinstance(data, list):
-            raise HTTPException(status_code=500, detail="Invalid videos response format")
+            raise HTTPException(
+                status_code=500,
+                detail=error_detail(code="internal_error", message="Invalid videos response format"),
+            )
         
         normalized = [_normalize_video_row(item) for item in data]
-        return normalized
+        return success_response(
+            data=normalized,
+            message="Videos loaded",
+            meta={
+                "limit": limit,
+                "offset": offset,
+                "count": len(normalized),
+            },
+        )
     
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+        raise HTTPException(
+            status_code=503,
+            detail=error_detail(code="dependency_unavailable", message="Database dependency unavailable"),
+        )
 
 
-@router.post("/", response_model=VideoResponse)
+@router.post("/")
 def create_video(
     video_create: VideoCreate,
     supabase: Client = Depends(get_supabase_client),
     _user=Depends(get_current_user),
+    _rl=Depends(
+        persisted_rate_limit_dependency(
+            setting_key="rate_limit_general_per_minute",
+            default_limit=120,
+        )
+    ),
 ):
     """
     Create a new video in the database with initial metadata.
@@ -143,7 +188,14 @@ def create_video(
         # Validate drive file ID
         drive_error = validate_drive_file_id(video_create.drive_file_id)
         if drive_error:
-            raise HTTPException(status_code=422, detail={"field": "drive_file_id", "error": drive_error})
+            raise HTTPException(
+                status_code=422,
+                detail=error_detail(
+                    code="validation_failed",
+                    message="Validation failed",
+                    details={"field": "drive_file_id", "error": drive_error},
+                ),
+            )
         
         # Validate metadata
         validation_errors = validate_youtube_metadata(
@@ -152,7 +204,14 @@ def create_video(
             tags=video_create.tags
         )
         if validation_errors:
-            raise HTTPException(status_code=422, detail={"validation_errors": validation_errors})
+            raise HTTPException(
+                status_code=422,
+                detail=error_detail(
+                    code="validation_failed",
+                    message="Validation failed",
+                    details={"validation_errors": validation_errors},
+                ),
+            )
         
         # Prepare video data
         video_data = {
@@ -168,45 +227,72 @@ def create_video(
         response = supabase.table("videos").insert(video_data).execute()
         
         if not response.data:
-            raise HTTPException(status_code=500, detail="Failed to create video")
+            raise HTTPException(
+                status_code=500,
+                detail=error_detail(code="internal_error", message="Failed to create video"),
+            )
         
-        return _normalize_video_row(response.data[0])
+        return success_response(data=_normalize_video_row(response.data[0]), message="Video created")
     
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+        raise HTTPException(
+            status_code=503,
+            detail=error_detail(code="dependency_unavailable", message="Database dependency unavailable"),
+        )
 
 
-@router.patch("/{video_id}", response_model=VideoResponse)
+@router.patch("/{video_id}")
 def update_video_metadata(
     video_id: str,
     video_update: VideoUpdate,
     supabase: Client = Depends(get_supabase_client),
     _user=Depends(get_current_user),
+    _rl=Depends(
+        persisted_rate_limit_dependency(
+            setting_key="rate_limit_general_per_minute",
+            default_limit=120,
+        )
+    ),
 ):
     """Update video metadata (title, description, tags). Only allowed for non-uploaded videos."""
     update_data = video_update.model_dump(exclude_unset=True)
     if not update_data:
-        raise HTTPException(status_code=400, detail="No metadata provided for update")
+        raise HTTPException(
+            status_code=400,
+            detail=error_detail(code="validation_failed", message="No metadata provided for update"),
+        )
 
     # First, check the current video status
     try:
         existing = supabase.table("videos").select("*").eq("id", video_id).execute()
         if not existing.data:
-            raise HTTPException(status_code=404, detail="Video not found")
+            raise HTTPException(
+                status_code=404,
+                detail=error_detail(code="resource_not_found", message="Video not found"),
+            )
         
         video = existing.data[0]
         current_status = video.get("status", "pending_review")
         
         # Prevent edits to uploaded videos
         if current_status == "uploaded":
-            raise HTTPException(status_code=403, detail="Cannot edit metadata for uploaded videos")
+            raise HTTPException(
+                status_code=403,
+                detail=error_detail(
+                    code="invalid_state_transition",
+                    message="Cannot edit metadata for uploaded videos",
+                ),
+            )
         
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+        raise HTTPException(
+            status_code=503,
+            detail=error_detail(code="dependency_unavailable", message="Database dependency unavailable"),
+        )
 
     validation_errors = validate_youtube_metadata(
         title=update_data.get("title"),
@@ -214,24 +300,43 @@ def update_video_metadata(
         tags=update_data.get("tags")
     )
     if validation_errors:
-        raise HTTPException(status_code=422, detail={"validation_errors": validation_errors})
+        raise HTTPException(
+            status_code=422,
+            detail=error_detail(
+                code="validation_failed",
+                message="Validation failed",
+                details={"validation_errors": validation_errors},
+            ),
+        )
 
     try:
         response = supabase.table("videos").update(update_data).eq("id", video_id).execute()
         if not response.data:
-            raise HTTPException(status_code=404, detail="Video not found")
-        return _normalize_video_row(response.data[0])
+            raise HTTPException(
+                status_code=404,
+                detail=error_detail(code="resource_not_found", message="Video not found"),
+            )
+        return success_response(data=_normalize_video_row(response.data[0]), message="Video updated")
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+        raise HTTPException(
+            status_code=503,
+            detail=error_detail(code="dependency_unavailable", message="Database dependency unavailable"),
+        )
 
 
-@router.delete("/{video_id}", status_code=204)
+@router.delete("/{video_id}", status_code=200)
 def delete_video(
     video_id: str,
     supabase: Client = Depends(get_supabase_client),
     _user=Depends(get_current_user),
+    _rl=Depends(
+        persisted_rate_limit_dependency(
+            setting_key="rate_limit_general_per_minute",
+            default_limit=120,
+        )
+    ),
 ):
     """
     Delete a video from the database.
@@ -242,7 +347,10 @@ def delete_video(
     try:
         existing = supabase.table("videos").select("*").eq("id", video_id).execute()
         if not existing.data:
-            raise HTTPException(status_code=404, detail="Video not found")
+            raise HTTPException(
+                status_code=404,
+                detail=error_detail(code="resource_not_found", message="Video not found"),
+            )
         
         video = existing.data[0]
         current_status = video.get("status", "pending_review")
@@ -251,19 +359,28 @@ def delete_video(
         if current_status in ["uploaded", "uploading"]:
             raise HTTPException(
                 status_code=403,
-                detail=f"Cannot delete videos with status '{current_status}'. Only pending, failed, or cancelled videos can be deleted."
+                detail=error_detail(
+                    code="invalid_state_transition",
+                    message=f"Cannot delete videos with status '{current_status}'. Only pending, failed, or cancelled videos can be deleted.",
+                ),
             )
         
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+        raise HTTPException(
+            status_code=503,
+            detail=error_detail(code="dependency_unavailable", message="Database dependency unavailable"),
+        )
     
     # Delete the video
     try:
         supabase.table("videos").delete().eq("id", video_id).execute()
-        return None
+        return success_response(data={"video_id": video_id}, message="Video deleted")
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+        raise HTTPException(
+            status_code=503,
+            detail=error_detail(code="dependency_unavailable", message="Database dependency unavailable"),
+        )

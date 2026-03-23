@@ -1,6 +1,7 @@
 import os
 import json
 import logging
+import random
 from datetime import datetime, timezone
 from app.workers.celery_app import celery_app
 from app.db.client import get_supabase_client
@@ -71,19 +72,32 @@ def process_upload_worker_task(self, video_id: str, drive_file_id: str, metadata
     provider = get_default_upload_provider()
     
     try:
-        # Atomic single-flight guard: try to set to 'uploading', but ONLY if it's currently pending/ready.
-        # If another worker already claimed it, this update will affect 0 rows and return empty data.
+        row_res = supabase.table("videos").select("status,youtube_video_id").eq("id", video_id).limit(1).execute()
+        if not row_res.data:
+            _log("warning", "Task skipped, video row not found", video_id=video_id, task_id=task_id, status="skipped")
+            return
+
+        current = row_res.data[0]
+        current_status = current.get("status") or "pending_review"
+        if current.get("youtube_video_id"):
+            _log("info", "Task skipped, video already uploaded", video_id=video_id, task_id=task_id, status="uploaded")
+            return
+
+        if current_status not in {"pending_review", "ready_to_upload"}:
+            _log("info", "Task skipped, non-uploadable state", video_id=video_id, task_id=task_id, status=current_status)
+            return
+
+        ensure_transition(current_status, "uploading")
+
+        # Atomic single-flight guard: claim only if state is unchanged since pre-check.
         update_res = supabase.table("videos").update({
             "status": "uploading",
             "upload_started_at": datetime.now(timezone.utc).isoformat(),
-        }).eq("id", video_id).in_("status", ["pending_review", "ready_to_upload"]).execute()
+        }).eq("id", video_id).eq("status", current_status).execute()
         
         if not update_res.data:
             _log("info", "Task skipped, video already claimed or non-uploadable", video_id=video_id, task_id=task_id, status="skipped")
             return
-
-        old_status = update_res.data[0].get("status") if update_res.data else "pending_review"
-        ensure_transition(old_status, "uploading")
 
         # Cooperative cancel: stop early if API already marked this upload cancelled.
         if _get_video_status(supabase, video_id) == "cancelled":
@@ -113,23 +127,23 @@ def process_upload_worker_task(self, video_id: str, drive_file_id: str, metadata
             _log("error", "Permanent failure detected; not retrying", video_id=video_id, task_id=task_id, error_type=type(exc).__name__)
             supabase.table("videos").update({
                 "status": "failed",
-                "last_error": str(exc),
+                "last_error": f"permanent_failure: {str(exc)}",
                 "upload_completed_at": datetime.now(timezone.utc).isoformat(),
             }).eq("id", video_id).execute()
             return
 
         try:
-            retry_in = (2 ** self.request.retries) * 5
+            retry_in = ((2 ** self.request.retries) * 5) + random.randint(0, 3)
             _log("warning", "Transient failure, retrying", video_id=video_id, task_id=task_id, retry_in=retry_in)
             supabase.table("videos").update({
-                "last_error": f"Retrying after failure: {str(exc)}",
+                "last_error": f"transient_failure_retrying: {str(exc)}",
             }).eq("id", video_id).execute()
             self.retry(exc=exc, countdown=retry_in)
         except self.MaxRetriesExceededError:
             _log("error", "Max retries exceeded", video_id=video_id, task_id=task_id, status="failed")
             supabase.table("videos").update({
                 "status": "failed",
-                "last_error": str(exc),
+                "last_error": f"max_retries_exceeded: {str(exc)}",
                 "upload_completed_at": datetime.now(timezone.utc).isoformat(),
             }).eq("id", video_id).execute()
     finally:

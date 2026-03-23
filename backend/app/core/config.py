@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     DEFAULT_PLAYLIST_ID: str = ""
     DEFAULT_CAPTIONS_ENABLED: bool = False
     DEFAULT_MADE_FOR_KIDS: bool = False
+    DEFAULT_RATE_LIMIT_UPLOAD_PER_MINUTE: int = 30
+    DEFAULT_RATE_LIMIT_METADATA_PER_MINUTE: int = 20
+    DEFAULT_RATE_LIMIT_GENERAL_PER_MINUTE: int = 120
+    READINESS_TIMEOUT_SECONDS: int = 3
     
     model_config = SettingsConfigDict(
         env_file=str(Path(__file__).parent.parent.parent / ".env"),

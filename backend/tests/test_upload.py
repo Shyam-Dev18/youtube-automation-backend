@@ -22,6 +22,7 @@ def test_trigger_upload_success(mock_delay, test_client):
     response = test_client.post("/api/upload/vid1")
     assert response.status_code == 200
     assert response.json()["message"] == "Upload initiated via Celery worker"
+    assert response.json()["data"]["status"] == "queued"
     mock_delay.assert_called_once()
     app.dependency_overrides = {}
 
@@ -48,7 +49,7 @@ def test_idempotent_upload_blocks_duplicate(test_client):
     
     response = test_client.post("/api/upload/vid1")
     assert response.status_code == 200
-    assert response.json()["idempotent"] is True
+    assert response.json()["data"]["idempotent"] is True
     assert "already uploaded" in response.json()["message"]
     app.dependency_overrides = {}
 
@@ -65,7 +66,7 @@ def test_idempotent_upload_blocks_in_progress(test_client):
     
     response = test_client.post("/api/upload/vid1")
     assert response.status_code == 200
-    assert response.json()["idempotent"] is True
+    assert response.json()["data"]["idempotent"] is True
     assert "in progress" in response.json()["message"]
     app.dependency_overrides = {}
 
@@ -82,6 +83,7 @@ def test_cancel_upload_success(test_client):
     response = test_client.post("/api/upload/vid1/cancel")
     assert response.status_code == 200
     assert response.json()["message"] == "Upload cancelled"
+    assert response.json()["data"]["status"] == "cancelled"
     app.dependency_overrides = {}
 
 
@@ -165,7 +167,7 @@ def test_temp_file_cleanup_on_failure(mock_exists, mock_remove, mock_download, m
     # Temp file MUST be cleaned up
     mock_remove.assert_called_once_with("/tmp/vid1.mp4")
     assert supabase._update_data["status"] == "failed"
-    assert supabase._update_data["last_error"] == "Drive failure"
+    assert "max_retries_exceeded" in supabase._update_data["last_error"]
 
 
 @patch('app.workers.upload_worker.get_supabase_client')

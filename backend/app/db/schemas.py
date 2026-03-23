@@ -126,6 +126,9 @@ class AppSettingsBase(BaseModel):
     video_privacy: str = "private"
     default_extra_tags: str = ""
     default_extra_description: str = ""
+    rate_limit_upload_per_minute: int = 30
+    rate_limit_metadata_per_minute: int = 20
+    rate_limit_general_per_minute: int = 120
 
     @field_validator("auto_upload_interval_seconds")
     @classmethod
@@ -139,6 +142,17 @@ class AppSettingsBase(BaseModel):
     def validate_privacy(cls, v):
         if v not in {"private", "unlisted", "public"}:
             raise ValueError("video_privacy must be one of: private, unlisted, public")
+        return v
+
+    @field_validator(
+        "rate_limit_upload_per_minute",
+        "rate_limit_metadata_per_minute",
+        "rate_limit_general_per_minute",
+    )
+    @classmethod
+    def validate_rate_limit(cls, v):
+        if v < 1 or v > 2000:
+            raise ValueError("rate limits must be between 1 and 2000 requests per minute")
         return v
 
 
@@ -152,6 +166,9 @@ class AppSettingsUpdate(BaseModel):
     video_privacy: Optional[str] = None
     default_extra_tags: Optional[str] = None
     default_extra_description: Optional[str] = None
+    rate_limit_upload_per_minute: Optional[int] = None
+    rate_limit_metadata_per_minute: Optional[int] = None
+    rate_limit_general_per_minute: Optional[int] = None
 
     @field_validator("auto_upload_interval_seconds")
     @classmethod
@@ -169,4 +186,17 @@ class AppSettingsUpdate(BaseModel):
             return v
         if v not in {"private", "unlisted", "public"}:
             raise ValueError("video_privacy must be one of: private, unlisted, public")
+        return v
+
+    @field_validator(
+        "rate_limit_upload_per_minute",
+        "rate_limit_metadata_per_minute",
+        "rate_limit_general_per_minute",
+    )
+    @classmethod
+    def validate_rate_limit(cls, v):
+        if v is None:
+            return v
+        if v < 1 or v > 2000:
+            raise ValueError("rate limits must be between 1 and 2000 requests per minute")
         return v

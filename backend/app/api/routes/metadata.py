@@ -1,4 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
+from app.api.deps.rate_limit import persisted_rate_limit_dependency
+from app.api.response import error_detail, success_response
 from app.db.schemas import (
     MetadataRewriteRequest, MetadataRewriteResponse,
     MetadataSanitizeRequest, MetadataSanitizeResponse,
@@ -10,11 +12,26 @@ from app.api.deps.auth import get_current_user
 
 router = APIRouter()
 
-@router.post("/sanitize", response_model=MetadataSanitizeResponse)
-def sanitize_metadata_endpoint(request: MetadataSanitizeRequest, _user=Depends(get_current_user)):
+@router.post("/sanitize")
+def sanitize_metadata_endpoint(
+    request: MetadataSanitizeRequest,
+    _user=Depends(get_current_user),
+    _rl=Depends(
+        persisted_rate_limit_dependency(
+            setting_key="rate_limit_metadata_per_minute",
+            default_limit=20,
+        )
+    ),
+):
     """Clean metadata by removing watermarks/URLs/spam and appending extras."""
     if not request.title.strip() and not request.description.strip():
-        raise HTTPException(status_code=400, detail="Must provide at least a title or description")
+        raise HTTPException(
+            status_code=400,
+            detail=error_detail(
+                code="validation_failed",
+                message="Must provide at least a title or description",
+            ),
+        )
     
     try:
         result = sanitize_metadata(
@@ -24,15 +41,33 @@ def sanitize_metadata_endpoint(request: MetadataSanitizeRequest, _user=Depends(g
             extra_tags=request.extra_tags,
             extra_description=request.extra_description,
         )
-        return MetadataSanitizeResponse(**result)
+        return success_response(data=MetadataSanitizeResponse(**result).model_dump(), message="Metadata sanitized")
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise HTTPException(
+            status_code=422,
+            detail=error_detail(code="validation_failed", message=str(e)),
+        )
 
-@router.post("/rewrite", response_model=MetadataRewriteResponse)
-def rewrite_metadata(request: MetadataRewriteRequest, _user=Depends(get_current_user)):
+@router.post("/rewrite")
+def rewrite_metadata(
+    request: MetadataRewriteRequest,
+    _user=Depends(get_current_user),
+    _rl=Depends(
+        persisted_rate_limit_dependency(
+            setting_key="rate_limit_metadata_per_minute",
+            default_limit=20,
+        )
+    ),
+):
     """AI-powered full rewrite with channel customization."""
     if not request.title.strip() and not request.description.strip():
-        raise HTTPException(status_code=400, detail="Must provide at least a valid title or description")
+        raise HTTPException(
+            status_code=400,
+            detail=error_detail(
+                code="validation_failed",
+                message="Must provide at least a valid title or description",
+            ),
+        )
         
     try:
         # Get channel-specific settings
@@ -46,10 +81,19 @@ def rewrite_metadata(request: MetadataRewriteRequest, _user=Depends(get_current_
             channel_handle=channel_handle,
             allowed_domains=allowed_domains
         )
-        return MetadataRewriteResponse(**result)
+        return success_response(data=MetadataRewriteResponse(**result).model_dump(), message="Metadata rewritten")
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise HTTPException(
+            status_code=422,
+            detail=error_detail(code="validation_failed", message=str(e)),
+        )
     except RuntimeError as e:
-        raise HTTPException(status_code=502, detail=str(e))
+        raise HTTPException(
+            status_code=502,
+            detail=error_detail(code="dependency_unavailable", message=str(e)),
+        )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=error_detail(code="internal_error", message="Internal server error"),
+        )

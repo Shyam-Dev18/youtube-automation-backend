@@ -47,6 +47,14 @@ class MockSupabaseClient:
     def order(self, *args, **kwargs):
         return self
 
+    def range(self, start, end):
+        self._query_data = self._query_data[start:end + 1]
+        return self
+
+    def limit(self, n):
+        self._query_data = self._query_data[:n]
+        return self
+
     def delete(self):
         # Deletion is applied on execute using current query selection.
         self._update_data = "__DELETE__"
