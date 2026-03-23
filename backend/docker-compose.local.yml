@@ -1,11 +1,12 @@
-version: "3.9"
-
+# Local development/testing stack.
+# Includes local Redis and builds the backend image from this repository.
 services:
-  # Local Redis for dockerized dev/staging. In production, prefer managed Redis.
   redis:
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -16,15 +17,15 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: youtube-automation-backend:latest
+    image: youtube-automation-backend:local
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     restart: unless-stopped
     env_file:
       - .env
     environment:
-      # Container-friendly defaults for mounted/injected Google secret files.
       GOOGLE_CREDENTIALS_FILE: ${GOOGLE_CREDENTIALS_FILE:-/run/secrets/google/client_secrets.json}
       GOOGLE_TOKEN_FILE: ${GOOGLE_TOKEN_FILE:-/var/lib/yt-automation/token.json}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
     ports:
       - "8000:8000"
     volumes:
@@ -40,7 +41,7 @@ services:
       retries: 5
 
   worker:
-    image: youtube-automation-backend:latest
+    image: youtube-automation-backend:local
     command: ["celery", "-A", "app.workers.celery_app", "worker", "--loglevel=info"]
     restart: unless-stopped
     env_file:
@@ -48,6 +49,7 @@ services:
     environment:
       GOOGLE_CREDENTIALS_FILE: ${GOOGLE_CREDENTIALS_FILE:-/run/secrets/google/client_secrets.json}
       GOOGLE_TOKEN_FILE: ${GOOGLE_TOKEN_FILE:-/var/lib/yt-automation/token.json}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
     volumes:
       - backend_data:/app/data
       - google_token:/var/lib/yt-automation

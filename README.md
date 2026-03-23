@@ -103,6 +103,22 @@ Backend endpoints:
 - http://127.0.0.1:8000/health
 - http://127.0.0.1:8000/ready
 
+Docker-based backend runs:
+
+```bash
+cd backend
+cp .env.local.example .env
+docker compose -f docker-compose.local.yml up --build
+```
+
+Production-style backend docker run:
+
+```bash
+cd backend
+cp .env.production.example .env
+docker compose -f docker-compose.prod.yml up -d
+```
+
 ### 2) Frontend (Optional)
 
 ```bash

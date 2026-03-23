@@ -143,7 +143,7 @@ Recommended:
 - BACKEND_API_KEY
 - GEMINI_API_KEY
 - SETTINGS_STORE_PATH
-- DEFAULT_* runtime defaults
+- DEFAULT\_\* runtime defaults
 
 ### Initialize Google OAuth Token
 
@@ -261,8 +261,22 @@ Test suite covers:
 ### Local Docker Compose
 
 ```bash
-docker-compose up --build
+cp .env.local.example .env
+docker compose -f docker-compose.local.yml up --build
 ```
+
+### Production Docker Compose
+
+```bash
+cp .env.production.example .env
+docker compose -f docker-compose.prod.yml up -d
+```
+
+Production notes:
+
+- Set BACKEND_IMAGE to your pushed registry image.
+- Use managed Redis via REDIS_URL (production compose does not run local redis).
+- Keep GOOGLE_TOKEN_FILE on persistent volume so refresh token updates survive restarts.
 
 ### Production Pattern
 
@@ -288,15 +302,19 @@ Both share:
 ## Troubleshooting Quick Guide
 
 1. Upload stuck in pending_review:
+
 - check worker is running
 - check Redis connectivity
 - inspect worker log for claim/transition errors
 
 2. rewrite endpoint returns dependency_unavailable:
+
 - verify GEMINI_API_KEY and quota/billing
 
 3. ready endpoint returns degraded:
+
 - inspect Redis URL/TLS settings and Supabase credentials
 
 4. auth failures:
+
 - verify bearer token validity or BACKEND_API_KEY match
