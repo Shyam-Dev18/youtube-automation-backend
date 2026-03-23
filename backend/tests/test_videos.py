@@ -14,6 +14,14 @@ def test_health_check(test_client):
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
+
+def test_readiness_check(test_client):
+    response = test_client.get("/ready")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "ready"
+    assert "redis_url_configured" in data
+
 def test_list_videos_success(test_client):
     mock_data = [
         {

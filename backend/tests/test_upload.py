@@ -37,7 +37,7 @@ def test_trigger_upload_wrong_state(test_client):
 
 
 def test_idempotent_upload_blocks_duplicate(test_client):
-    """If youtube_video_id already exists, return 409."""
+    """If youtube_video_id already exists, return safe idempotent response."""
     mock_data = [{
         "id": "vid1",
         "status": "uploaded",
@@ -47,13 +47,14 @@ def test_idempotent_upload_blocks_duplicate(test_client):
     app.dependency_overrides[get_supabase_client] = lambda: MockSupabaseClient(data=mock_data)
     
     response = test_client.post("/api/upload/vid1")
-    assert response.status_code == 409
-    assert "already uploaded" in response.json()["detail"]
+    assert response.status_code == 200
+    assert response.json()["idempotent"] is True
+    assert "already uploaded" in response.json()["message"]
     app.dependency_overrides = {}
 
 
 def test_idempotent_upload_blocks_in_progress(test_client):
-    """If status is 'uploading', return 409."""
+    """If status is 'uploading', return safe idempotent response."""
     mock_data = [{
         "id": "vid1",
         "status": "uploading",
@@ -63,8 +64,9 @@ def test_idempotent_upload_blocks_in_progress(test_client):
     app.dependency_overrides[get_supabase_client] = lambda: MockSupabaseClient(data=mock_data)
     
     response = test_client.post("/api/upload/vid1")
-    assert response.status_code == 409
-    assert "in progress" in response.json()["detail"]
+    assert response.status_code == 200
+    assert response.json()["idempotent"] is True
+    assert "in progress" in response.json()["message"]
     app.dependency_overrides = {}
 
 
@@ -101,19 +103,22 @@ def test_cancel_upload_wrong_state(test_client):
 
 @patch('app.workers.upload_worker.get_supabase_client')
 @patch('app.workers.upload_worker.download_video_from_drive')
-@patch('app.workers.upload_worker.upload_video_to_youtube', return_value="yt_123")
+@patch('app.workers.upload_worker.get_default_upload_provider')
 @patch('os.remove')
 @patch('os.path.exists', return_value=True)
-def test_worker_task_success(mock_exists, mock_remove, mock_upload, mock_download, mock_get_supabase):
+def test_worker_task_success(mock_exists, mock_remove, mock_get_provider, mock_download, mock_get_supabase):
     supabase = MockSupabaseClient(data=[{
         "id": "vid1", "status": "ready_to_upload", "youtube_video_id": None,
     }])
     mock_get_supabase.return_value = supabase
+    provider = MagicMock()
+    provider.upload.return_value = "yt_123"
+    mock_get_provider.return_value = provider
     
     process_upload_worker_task("vid1", "drv1", {"title": "Test"})
     
     mock_download.assert_called_once()
-    mock_upload.assert_called_once()
+    provider.upload.assert_called_once()
     # Should have stored youtube_video_id
     assert supabase._update_data["status"] == "uploaded"
     assert supabase._update_data["youtube_video_id"] == "yt_123"
@@ -124,20 +129,22 @@ def test_worker_task_success(mock_exists, mock_remove, mock_upload, mock_downloa
 
 @patch('app.workers.upload_worker.get_supabase_client')
 @patch('app.workers.upload_worker.download_video_from_drive')
-@patch('app.workers.upload_worker.upload_video_to_youtube', return_value="yt_123")
+@patch('app.workers.upload_worker.get_default_upload_provider')
 @patch('os.remove')
 @patch('os.path.exists', return_value=True)
-def test_worker_skips_if_already_uploaded(mock_exists, mock_remove, mock_upload, mock_download, mock_get_supabase):
+def test_worker_skips_if_already_uploaded(mock_exists, mock_remove, mock_get_provider, mock_download, mock_get_supabase):
     """Race-condition guard: if youtube_video_id already set, skip."""
     supabase = MockSupabaseClient(data=[{
         "id": "vid1", "status": "uploaded", "youtube_video_id": "yt_existing",
     }])
     mock_get_supabase.return_value = supabase
+    provider = MagicMock()
+    mock_get_provider.return_value = provider
     
     process_upload_worker_task("vid1", "drv1", {"title": "Test"})
     
     mock_download.assert_not_called()
-    mock_upload.assert_not_called()
+    provider.upload.assert_not_called()
 
 
 @patch('app.workers.upload_worker.get_supabase_client')

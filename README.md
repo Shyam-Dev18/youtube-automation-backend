@@ -170,9 +170,30 @@ GOOGLE_TOKEN_FILE=/run/secrets/token.json
 # Optional AI Enhancement
 GEMINI_API_KEY=your-gemini-key
 
+# Optional backend-to-backend auth
+BACKEND_API_KEY=replace-with-strong-random-secret
+
+# Backend settings persistence
+SETTINGS_STORE_PATH=data/settings.json
+
 # Metadata Constraints
 DEFAULT_CHANNEL_HANDLE=@YourChannel
 ALLOWED_DOMAINS=yoursite.com,support.com
+
+# Optional upload metadata defaults (v1 placeholders)
+DEFAULT_VIDEO_PRIVACY=private
+DEFAULT_VIDEO_CATEGORY_ID=22
+DEFAULT_VIDEO_LANGUAGE=
+DEFAULT_VIDEO_LOCATION=
+DEFAULT_PLAYLIST_ID=
+DEFAULT_CAPTIONS_ENABLED=false
+DEFAULT_MADE_FOR_KIDS=false
+
+# Optional backend settings defaults
+DEFAULT_AUTO_UPLOAD_ENABLED=false
+DEFAULT_AUTO_UPLOAD_INTERVAL_SECONDS=300
+DEFAULT_EXTRA_TAGS=
+DEFAULT_EXTRA_DESCRIPTION=
 ```
 
 ### Google OAuth Secrets in Production
@@ -218,9 +239,17 @@ For platforms without file mount support:
 | Method | Path               | Purpose                                       |
 | ------ | ------------------ | --------------------------------------------- |
 | GET    | `/api/videos`      | List videos with optional status filter       |
+| GET    | `/api/videos/{id}` | Fetch one video by ID                         |
 | POST   | `/api/videos`      | Create new video record                       |
 | PATCH  | `/api/videos/{id}` | Update metadata (blocked for uploaded videos) |
 | DELETE | `/api/videos/{id}` | Delete video (blocked for uploading/uploaded) |
+
+### Runtime Settings API
+
+| Method | Path            | Purpose                                             |
+| ------ | --------------- | --------------------------------------------------- |
+| GET    | `/api/settings` | Fetch backend-persisted runtime settings            |
+| PUT    | `/api/settings` | Update runtime settings for backend-only automation |
 
 ### Publication Control
 
@@ -230,6 +259,11 @@ For platforms without file mount support:
 | POST   | `/api/upload/{id}/cancel` | Mark in-flight upload as cancelled |
 | POST   | `/api/upload/{id}/retry`  | Reset failed upload to ready state |
 
+Upload trigger behavior is idempotent:
+
+- If already uploaded, API returns 200 with `idempotent=true` and does not enqueue a task.
+- If currently uploading, API returns 200 with `idempotent=true` and does not enqueue a duplicate task.
+
 ### Metadata Enhancement
 
 | Method | Path                     | Purpose                                   |
@@ -237,7 +271,39 @@ For platforms without file mount support:
 | POST   | `/api/metadata/sanitize` | Remove URLs, promotional text, watermarks |
 | POST   | `/api/metadata/rewrite`  | Generate metadata using Gemini            |
 
-All endpoints require valid Supabase JWT in `Authorization: Bearer <token>` header.
+Auth modes:
+
+- Supabase JWT: `Authorization: Bearer <token>`
+- Service API key (optional): `X-API-Key: <BACKEND_API_KEY>`
+
+If `BACKEND_API_KEY` is configured, invalid keys return 403.
+
+Health endpoints:
+
+- `GET /health` (liveness)
+- `GET /ready` (readiness/config visibility)
+
+## Backend-Only Integration Flow
+
+1. Configure service defaults:
+   - `PUT /api/settings` with `auto_upload_enabled`, `video_privacy`, etc.
+2. Create a video task:
+   - `POST /api/videos`
+3. Optional metadata operations:
+   - `POST /api/metadata/sanitize`
+   - `POST /api/metadata/rewrite`
+   - `PATCH /api/videos/{id}`
+4. Trigger upload:
+   - `POST /api/upload/{id}`
+5. Poll status:
+   - `GET /api/videos/{id}` until terminal state (`uploaded`, `failed`, `cancelled`)
+6. Retry if needed:
+   - `POST /api/upload/{id}/retry` then trigger again
+
+Retry behavior:
+
+- Worker retries transient failures with bounded exponential backoff.
+- Permanent errors (invalid payload/auth/file) are marked `failed` without infinite retries.
 
 ## Testing & Quality
 

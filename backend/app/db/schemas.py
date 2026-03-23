@@ -118,3 +118,55 @@ class VideoResponse(VideoBase):
     updated_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AppSettingsBase(BaseModel):
+    auto_upload_enabled: bool = False
+    auto_upload_interval_seconds: int = 300
+    video_privacy: str = "private"
+    default_extra_tags: str = ""
+    default_extra_description: str = ""
+
+    @field_validator("auto_upload_interval_seconds")
+    @classmethod
+    def validate_poll_interval(cls, v):
+        if v < 60 or v > 3600:
+            raise ValueError("auto_upload_interval_seconds must be between 60 and 3600")
+        return v
+
+    @field_validator("video_privacy")
+    @classmethod
+    def validate_privacy(cls, v):
+        if v not in {"private", "unlisted", "public"}:
+            raise ValueError("video_privacy must be one of: private, unlisted, public")
+        return v
+
+
+class AppSettingsResponse(AppSettingsBase):
+    updated_at: Optional[datetime] = None
+
+
+class AppSettingsUpdate(BaseModel):
+    auto_upload_enabled: Optional[bool] = None
+    auto_upload_interval_seconds: Optional[int] = None
+    video_privacy: Optional[str] = None
+    default_extra_tags: Optional[str] = None
+    default_extra_description: Optional[str] = None
+
+    @field_validator("auto_upload_interval_seconds")
+    @classmethod
+    def validate_poll_interval(cls, v):
+        if v is None:
+            return v
+        if v < 60 or v > 3600:
+            raise ValueError("auto_upload_interval_seconds must be between 60 and 3600")
+        return v
+
+    @field_validator("video_privacy")
+    @classmethod
+    def validate_privacy(cls, v):
+        if v is None:
+            return v
+        if v not in {"private", "unlisted", "public"}:
+            raise ValueError("video_privacy must be one of: private, unlisted, public")
+        return v

@@ -1,12 +1,25 @@
 import os
+import json
 import logging
 from datetime import datetime, timezone
 from app.workers.celery_app import celery_app
 from app.db.client import get_supabase_client
+from app.core.state_machine import ensure_transition
 from app.services.storage.drive_service import download_video_from_drive
-from app.services.upload.youtube_service import upload_video_to_youtube
+from app.services.upload.provider import get_default_upload_provider
 
 logger = logging.getLogger(__name__)
+
+
+def _log(level: str, message: str, **fields):
+    payload = {"message": message, **fields}
+    line = json.dumps(payload, default=str)
+    if level == "error":
+        logger.error(line)
+    elif level == "warning":
+        logger.warning(line)
+    else:
+        logger.info(line)
 
 
 def _is_permanent_error(exc: Exception) -> bool:
@@ -27,6 +40,9 @@ def _is_permanent_error(exc: Exception) -> bool:
         "file not found",
         "invalid",
         "insufficient permissions",
+        "invalid_grant",
+        "unauthorized",
+        "forbidden",
     ]
     return any(marker in message for marker in permanent_markers)
 
@@ -51,46 +67,50 @@ def _update_uploaded_state(supabase, video_id: str, youtube_id: str):
 def process_upload_worker_task(self, video_id: str, drive_file_id: str, metadata: dict, privacy: str = "private"):
     supabase = get_supabase_client()
     local_path = f"/tmp/{video_id}.mp4"
-    log_prefix = f"[VideoID: {video_id}]"
+    task_id = getattr(getattr(self, "request", None), "id", None)
+    provider = get_default_upload_provider()
     
     try:
         # Atomic single-flight guard: try to set to 'uploading', but ONLY if it's currently pending/ready.
         # If another worker already claimed it, this update will affect 0 rows and return empty data.
         update_res = supabase.table("videos").update({
             "status": "uploading",
-            "upload_started_at": datetime.now(timezone.utc).isoformat()
+            "upload_started_at": datetime.now(timezone.utc).isoformat(),
         }).eq("id", video_id).in_("status", ["pending_review", "ready_to_upload"]).execute()
         
         if not update_res.data:
-            logger.info(f"{log_prefix} Skipping: Video is not in an uploadable state or already claimed by another worker.")
+            _log("info", "Task skipped, video already claimed or non-uploadable", video_id=video_id, task_id=task_id, status="skipped")
             return
+
+        old_status = update_res.data[0].get("status") if update_res.data else "pending_review"
+        ensure_transition(old_status, "uploading")
 
         # Cooperative cancel: stop early if API already marked this upload cancelled.
         if _get_video_status(supabase, video_id) == "cancelled":
-            logger.info(f"{log_prefix} Cancelled before download, skipping upload.")
+            _log("info", "Task cancelled before download", video_id=video_id, task_id=task_id, status="cancelled")
             return
         
-        logger.info(f"{log_prefix} Starting Drive download ({drive_file_id}) -> {local_path}")
+        _log("info", "Starting Drive download", video_id=video_id, task_id=task_id, drive_file_id=drive_file_id)
         download_video_from_drive(drive_file_id, local_path)
         
-        logger.info(f"{log_prefix} Starting YouTube upload")
-        youtube_id = upload_video_to_youtube(local_path, metadata, privacy=privacy)
+        _log("info", "Starting provider upload", video_id=video_id, task_id=task_id, provider="youtube", privacy=privacy)
+        youtube_id = provider.upload(local_path, metadata, privacy=privacy)
 
         # Do not overwrite a cancellation that happened while upload was running.
         if _get_video_status(supabase, video_id) == "cancelled":
-            logger.info(f"{log_prefix} Upload finished but record is cancelled; preserving cancelled state.")
+            _log("info", "Upload finished but state is cancelled; preserving cancelled state", video_id=video_id, task_id=task_id, status="cancelled")
             return
         
-        logger.info(f"{log_prefix} Success: Uploaded to YouTube with ID {youtube_id}")
+        _log("info", "Upload successful", video_id=video_id, task_id=task_id, youtube_id=youtube_id, status="uploaded")
         _update_uploaded_state(supabase, video_id, youtube_id)
         
     except Exception as exc:
-        logger.error(f"{log_prefix} Upload task failed: {exc}", exc_info=True)
+        _log("error", "Upload task failed", video_id=video_id, task_id=task_id, error_type=type(exc).__name__, error=str(exc))
         if _get_video_status(supabase, video_id) == "cancelled":
-            logger.info(f"{log_prefix} Error after cancellation; leaving status as cancelled.")
+            _log("info", "Error occurred after cancellation; preserving cancelled state", video_id=video_id, task_id=task_id, status="cancelled")
             return
         if _is_permanent_error(exc):
-            logger.error(f"{log_prefix} Permanent failure detected. Marking as failed without retry.")
+            _log("error", "Permanent failure detected; not retrying", video_id=video_id, task_id=task_id, error_type=type(exc).__name__)
             supabase.table("videos").update({
                 "status": "failed",
                 "last_error": str(exc),
@@ -100,13 +120,13 @@ def process_upload_worker_task(self, video_id: str, drive_file_id: str, metadata
 
         try:
             retry_in = (2 ** self.request.retries) * 5
-            logger.info(f"{log_prefix} Retrying in {retry_in} seconds...")
+            _log("warning", "Transient failure, retrying", video_id=video_id, task_id=task_id, retry_in=retry_in)
             supabase.table("videos").update({
                 "last_error": f"Retrying after failure: {str(exc)}",
             }).eq("id", video_id).execute()
             self.retry(exc=exc, countdown=retry_in)
         except self.MaxRetriesExceededError:
-            logger.error(f"{log_prefix} Max retries exceeded. Marking as failed.")
+            _log("error", "Max retries exceeded", video_id=video_id, task_id=task_id, status="failed")
             supabase.table("videos").update({
                 "status": "failed",
                 "last_error": str(exc),
@@ -116,4 +136,4 @@ def process_upload_worker_task(self, video_id: str, drive_file_id: str, metadata
         # Always clean up temp file
         if os.path.exists(local_path):
             os.remove(local_path)
-            logger.info(f"{log_prefix} Cleaned up temporary file {local_path}")
+            _log("info", "Temporary file cleaned", video_id=video_id, task_id=task_id, path=local_path)

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import {
   fetchVideo,
   updateVideo as apiUpdateVideo,
+  deleteVideo as apiDeleteVideo,
   triggerUpload as apiTriggerUpload,
   sanitizeMetadata as apiSanitizeMetadata,
   rewriteMetadata as apiRewriteMetadata,
@@ -182,7 +183,6 @@ export function useVideo(videoId) {
     setSaving(true);
     setError(null);
     try {
-      const { deleteVideo: apiDeleteVideo } = await import("../lib/api");
       await apiDeleteVideo(videoId);
       return true;
     } catch (err) {

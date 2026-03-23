@@ -13,6 +13,19 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     DEFAULT_CHANNEL_HANDLE: str = ""  # Set to your channel handle (e.g., "@MyChannel")
     ALLOWED_DOMAINS: str = ""  # Comma-separated list of allowed domains for links
+    BACKEND_API_KEY: str = ""
+    SETTINGS_STORE_PATH: str = "data/settings.json"
+    DEFAULT_AUTO_UPLOAD_ENABLED: bool = False
+    DEFAULT_AUTO_UPLOAD_INTERVAL_SECONDS: int = 300
+    DEFAULT_VIDEO_PRIVACY: str = "private"
+    DEFAULT_EXTRA_TAGS: str = ""
+    DEFAULT_EXTRA_DESCRIPTION: str = ""
+    DEFAULT_VIDEO_LANGUAGE: str = ""
+    DEFAULT_VIDEO_CATEGORY_ID: str = "22"
+    DEFAULT_VIDEO_LOCATION: str = ""
+    DEFAULT_PLAYLIST_ID: str = ""
+    DEFAULT_CAPTIONS_ENABLED: bool = False
+    DEFAULT_MADE_FOR_KIDS: bool = False
     
     model_config = SettingsConfigDict(
         env_file=str(Path(__file__).parent.parent.parent / ".env"),

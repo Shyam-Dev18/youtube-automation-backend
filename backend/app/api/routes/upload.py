@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from supabase import Client
 from datetime import datetime, timezone
+from app.core.state_machine import ensure_transition
 from app.db.client import get_supabase_client
+from app.services.settings_store import load_settings
 from app.workers.upload_worker import process_upload_worker_task
 from app.api.deps.auth import get_current_user
 
@@ -10,7 +12,7 @@ router = APIRouter()
 @router.post("/{video_id}")
 def trigger_video_upload(
     video_id: str,
-    privacy: str = Query("private", description="Video privacy: private, unlisted, or public"),
+    privacy: str | None = Query(None, description="Video privacy: private, unlisted, or public"),
     supabase: Client = Depends(get_supabase_client),
     _user=Depends(get_current_user),
 ):
@@ -20,20 +22,25 @@ def trigger_video_upload(
             raise HTTPException(status_code=404, detail="Video not found")
             
         video = response.data[0]
+        app_settings = load_settings()
         
         # Idempotency: already uploaded
         if video.get("youtube_video_id"):
-            raise HTTPException(
-                status_code=409,
-                detail="Video already uploaded to YouTube"
-            )
+            return {
+                "message": "Video already uploaded to YouTube",
+                "video_id": video_id,
+                "idempotent": True,
+                "status": "uploaded",
+            }
         
         # Idempotency: currently uploading
         if video.get("status") == "uploading":
-            raise HTTPException(
-                status_code=409,
-                detail="Upload already in progress"
-            )
+            return {
+                "message": "Upload already in progress",
+                "video_id": video_id,
+                "idempotent": True,
+                "status": "uploading",
+            }
         
         if video.get("status") not in ("pending_review", "ready_to_upload"):
             raise HTTPException(
@@ -41,9 +48,13 @@ def trigger_video_upload(
                 detail=f"Cannot upload video in '{video.get('status')}' state"
             )
         
-        # Validate privacy setting
-        if privacy not in ("private", "unlisted", "public"):
-            privacy = "private"
+        effective_privacy = (privacy or app_settings.get("video_privacy") or "private").lower()
+        if effective_privacy not in ("private", "unlisted", "public"):
+            effective_privacy = "private"
+
+        # Enforce transition validity without changing the current workflow.
+        current_status = video.get("status") or "pending_review"
+        ensure_transition(current_status, "ready_to_upload")
             
         # Dispatch Celery background task with privacy setting
         process_upload_worker_task.delay(
@@ -52,9 +63,9 @@ def trigger_video_upload(
             metadata={
                 "title": video.get("title"),
                 "description": video.get("description"),
-                "tags": video.get("tags")
+                "tags": video.get("tags"),
             },
-            privacy=privacy
+            privacy=effective_privacy,
         )
         
         return {"message": "Upload initiated via Celery worker", "video_id": video_id}
@@ -78,11 +89,7 @@ def cancel_video_upload(
             raise HTTPException(status_code=404, detail="Video not found")
 
         video = response.data[0]
-        if video.get("status") != "uploading":
-            raise HTTPException(
-                status_code=400,
-                detail=f"Cannot cancel video in '{video.get('status')}' state",
-            )
+        ensure_transition(video.get("status") or "pending_review", "cancelled")
 
         supabase.table("videos").update(
             {
@@ -123,6 +130,8 @@ def retry_failed_upload(
                 detail=f"Cannot retry video in '{video.get('status')}' state. Only failed or cancelled uploads can be retried.",
             )
         
+        ensure_transition(video.get("status") or "pending_review", "pending_review")
+
         # Already uploaded successfully, cannot retry
         if video.get("youtube_video_id"):
             raise HTTPException(
