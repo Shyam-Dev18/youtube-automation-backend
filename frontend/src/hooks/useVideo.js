@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import {
-  fetchVideos,
+  fetchVideo,
   updateVideo as apiUpdateVideo,
   triggerUpload as apiTriggerUpload,
   sanitizeMetadata as apiSanitizeMetadata,
@@ -8,6 +8,7 @@ import {
   cancelUpload as apiCancelUpload,
   retryUpload as apiRetryUpload,
 } from "../lib/api";
+import { getSettings } from "../lib/settings";
 
 export function useVideo(videoId) {
   const [video, setVideo] = useState(null);
@@ -27,17 +28,9 @@ export function useVideo(videoId) {
       }
       setError(null);
       try {
-        const data = await fetchVideos("all", true);
-        if (!Array.isArray(data)) {
-          setError("Invalid video list response from server");
-          return;
-        }
-        const found = data.find((v) => v.id === videoId);
-        if (found) {
-          setVideo(found);
-          return;
-        }
-        setError("Video not found");
+        // Efficiently fetch only this video by ID instead of loading all
+        const data = await fetchVideo(videoId);
+        setVideo(data);
       } catch (err) {
         setError(err.message);
       } finally {
@@ -82,7 +75,8 @@ export function useVideo(videoId) {
     setUploading(true);
     setError(null);
     try {
-      const result = await apiTriggerUpload(videoId);
+      const settings = getSettings();
+      const result = await apiTriggerUpload(videoId, settings.videoPrivacy);
       // Optimistic update
       setVideo((prev) => ({ ...prev, status: "uploading" }));
       return result;

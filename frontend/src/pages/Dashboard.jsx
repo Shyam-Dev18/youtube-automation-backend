@@ -85,7 +85,7 @@ export default function Dashboard() {
 
   return (
     <Layout>
-      <div className="mb-6 bg-gradient-to-br from-[#1a2236] to-[#161b27] border border-indigo-500/20 rounded-2xl p-6 space-y-4 shadow-lg shadow-indigo-500/5 hover:border-indigo-500/30 transition-all duration-300">
+      <div className="mb-6 bg-linear-to-br from-[#1a2236] to-[#161b27] border border-indigo-500/20 rounded-2xl p-6 space-y-4 shadow-lg shadow-indigo-500/5 hover:border-indigo-500/30 transition-all duration-300">
         <h3 className="text-slate-100 font-semibold text-sm uppercase tracking-wider">Add New Video</h3>
         <form onSubmit={handleCreateVideo} className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <input
@@ -121,22 +121,22 @@ export default function Dashboard() {
           <button
             type="submit"
             disabled={creating}
-            className="md:col-span-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:opacity-50 text-white rounded-lg py-2 text-sm font-semibold shadow-lg shadow-indigo-500/30 transition-all duration-200"
+            className="md:col-span-2 bg-linear-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:opacity-50 text-white rounded-lg py-2 text-sm font-semibold shadow-lg shadow-indigo-500/30 transition-all duration-200"
           >
             {creating ? 'Adding…' : '+ Add Video To Queue'}
           </button>
         </form>
       </div>
 
-      <div className="mb-6 flex items-center justify-between bg-gradient-to-r from-[#1a2236]/50 to-[#161b27]/30 rounded-xl px-5 py-4 border border-indigo-500/10">
+      <div className="mb-6 flex items-center justify-between bg-linear-to-r from-[#1a2236]/50 to-[#161b27]/30 rounded-xl px-5 py-4 border border-indigo-500/10">
         <div>
-          <h2 className="text-2xl font-bold bg-gradient-to-r from-slate-100 to-slate-300 bg-clip-text text-transparent">Video Queue</h2>
+          <h2 className="text-2xl font-bold bg-linear-to-r from-slate-100 to-slate-300 bg-clip-text text-transparent">Video Queue</h2>
           <p className="text-slate-400 text-sm mt-1">{filtered.length} video{filtered.length !== 1 ? 's' : ''} {statusFilter !== 'all' ? `• ${statusFilter.replace('_', ' ')}` : ''}</p>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => setIncludeUploaded((v) => !v)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${includeUploaded ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg shadow-indigo-500/30 border border-indigo-400/50' : 'bg-slate-800/60 text-slate-300 border border-slate-700/30 hover:border-slate-600 hover:text-slate-200 hover:bg-slate-700/40'}`}
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${includeUploaded ? 'bg-linear-to-r from-indigo-600 to-purple-600 text-white shadow-lg shadow-indigo-500/30 border border-indigo-400/50' : 'bg-slate-800/60 text-slate-300 border border-slate-700/30 hover:border-slate-600 hover:text-slate-200 hover:bg-slate-700/40'}`}
           >
             {includeUploaded ? 'Hide Uploaded' : 'Load Uploaded Too'}
           </button>
@@ -157,7 +157,7 @@ export default function Dashboard() {
             <button
               key={key}
               onClick={() => handleStatusChange(key)}
-              className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all duration-200 ${statusFilter === key ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg shadow-indigo-500/30 border border-indigo-400/50' : 'bg-slate-800/60 text-slate-400 border border-slate-700/30 hover:border-slate-600 hover:text-slate-200 hover:bg-slate-700/40'}`}
+              className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all duration-200 ${statusFilter === key ? 'bg-linear-to-r from-indigo-600 to-purple-600 text-white shadow-lg shadow-indigo-500/30 border border-indigo-400/50' : 'bg-slate-800/60 text-slate-400 border border-slate-700/30 hover:border-slate-600 hover:text-slate-200 hover:bg-slate-700/40'}`}
             >
               {label}
             </button>
@@ -168,7 +168,7 @@ export default function Dashboard() {
           placeholder="Search titles, tags…"
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-          className="bg-gradient-to-r from-[#1a2236] to-[#161b27] border border-slate-700/40 focus:border-indigo-500/60 text-slate-200 rounded-lg px-4 py-2 text-sm outline-none w-56 placeholder:text-slate-600 transition-all duration-200"
+          className="bg-linear-to-r from-[#1a2236] to-[#161b27] border border-slate-700/40 focus:border-indigo-500/60 text-slate-200 rounded-lg px-4 py-2 text-sm outline-none w-56 placeholder:text-slate-600 transition-all duration-200"
         />
       </div>
 
@@ -179,7 +179,7 @@ export default function Dashboard() {
           <Spinner size="lg" />
         </div>
       ) : paginated.length === 0 ? (
-        <div className="text-center py-20 text-slate-500 bg-gradient-to-br from-[#1a2236]/30 to-[#161b27]/20 rounded-2xl border border-slate-700/20 px-6">
+        <div className="text-center py-20 text-slate-500 bg-linear-to-br from-[#1a2236]/30 to-[#161b27]/20 rounded-2xl border border-slate-700/20 px-6">
           <p className="text-5xl mb-3">📭</p>
           <p className="text-lg font-semibold text-slate-300">No videos found</p>
           <p className="text-sm mt-1">{search ? 'Try a different search' : 'No videos in this status'}</p>

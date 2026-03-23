@@ -48,7 +48,7 @@ def _update_uploaded_state(supabase, video_id: str, youtube_id: str):
     supabase.table("videos").update(payload).eq("id", video_id).execute()
 
 @celery_app.task(bind=True, max_retries=3, acks_late=True)
-def process_upload_worker_task(self, video_id: str, drive_file_id: str, metadata: dict):
+def process_upload_worker_task(self, video_id: str, drive_file_id: str, metadata: dict, privacy: str = "private"):
     supabase = get_supabase_client()
     local_path = f"/tmp/{video_id}.mp4"
     log_prefix = f"[VideoID: {video_id}]"
@@ -74,7 +74,7 @@ def process_upload_worker_task(self, video_id: str, drive_file_id: str, metadata
         download_video_from_drive(drive_file_id, local_path)
         
         logger.info(f"{log_prefix} Starting YouTube upload")
-        youtube_id = upload_video_to_youtube(local_path, metadata)
+        youtube_id = upload_video_to_youtube(local_path, metadata, privacy=privacy)
 
         # Do not overwrite a cancellation that happened while upload was running.
         if _get_video_status(supabase, video_id) == "cancelled":

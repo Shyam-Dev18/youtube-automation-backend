@@ -5,7 +5,8 @@ const defaults = {
   autoUploadEnabled: false,
   defaultExtraDescription: "",
   defaultExtraTags: "",
-  pollIntervalSeconds: 10,
+  pollIntervalSeconds: 300, // 5 minutes default
+  videoPrivacy: "private", // 'private', 'unlisted', 'public'
 };
 
 export function getSettings() {

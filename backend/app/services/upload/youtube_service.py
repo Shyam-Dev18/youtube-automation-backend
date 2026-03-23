@@ -10,7 +10,7 @@ def get_youtube_service():
     creds = get_google_credentials()
     return build('youtube', 'v3', credentials=creds)
 
-def upload_video_to_youtube(video_path: str, metadata: dict) -> str:
+def upload_video_to_youtube(video_path: str, metadata: dict, privacy: str = "private") -> str:
     """
     Uploads a local video file to YouTube via Resumable Uploads.
     Returns the new YouTube Video ID.
@@ -25,7 +25,7 @@ def upload_video_to_youtube(video_path: str, metadata: dict) -> str:
             'categoryId': '22'
         },
         'status': {
-            'privacyStatus': 'private',
+            'privacyStatus': privacy,
             'selfDeclaredMadeForKids': False
         }
     }

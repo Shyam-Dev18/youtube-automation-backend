@@ -11,7 +11,7 @@ export default function Pagination({ page, total, perPage, onPage }) {
       >
         ← Previous
       </button>
-      <div className="px-4 py-2 rounded-lg bg-gradient-to-r from-slate-800/40 to-slate-700/40 border border-slate-700/20">
+      <div className="px-4 py-2 rounded-lg bg-linear-to-r from-slate-800/40 to-slate-700/40 border border-slate-700/20">
         <span className="text-slate-300 text-sm font-semibold">
           Page <span className="text-indigo-400">{page}</span> <span className="text-slate-500">of</span> <span className="text-indigo-400">{totalPages}</span>
         </span>

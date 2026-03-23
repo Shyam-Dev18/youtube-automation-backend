@@ -40,6 +40,9 @@ apiClient.interceptors.response.use(
 );
 
 // ---- Videos ----
+export const fetchVideo = (id) =>
+  apiClient.get(`/api/videos/${id}`).then((r) => r.data);
+
 export const fetchVideos = (status, loadAll = false) => {
   const params = {};
   if (status) {
@@ -69,8 +72,10 @@ export const deleteVideo = (id) =>
   apiClient.delete(`/api/videos/${id}`).then((r) => r.data);
 
 // ---- Upload ----
-export const triggerUpload = (id) =>
-  apiClient.post(`/api/upload/${id}`).then((r) => r.data);
+export const triggerUpload = (id, privacy = "private") =>
+  apiClient
+    .post(`/api/upload/${id}`, null, { params: { privacy } })
+    .then((r) => r.data);
 
 export const cancelUpload = (id) =>
   apiClient.post(`/api/upload/${id}/cancel`).then((r) => r.data);

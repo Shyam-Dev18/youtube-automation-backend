@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from supabase import Client
 from datetime import datetime, timezone
 from app.db.client import get_supabase_client
@@ -10,6 +10,7 @@ router = APIRouter()
 @router.post("/{video_id}")
 def trigger_video_upload(
     video_id: str,
+    privacy: str = Query("private", description="Video privacy: private, unlisted, or public"),
     supabase: Client = Depends(get_supabase_client),
     _user=Depends(get_current_user),
 ):
@@ -39,8 +40,12 @@ def trigger_video_upload(
                 status_code=400,
                 detail=f"Cannot upload video in '{video.get('status')}' state"
             )
+        
+        # Validate privacy setting
+        if privacy not in ("private", "unlisted", "public"):
+            privacy = "private"
             
-        # Dispatch Celery background task
+        # Dispatch Celery background task with privacy setting
         process_upload_worker_task.delay(
             video_id=video_id,
             drive_file_id=video.get("drive_file_id"),
@@ -48,7 +53,8 @@ def trigger_video_upload(
                 "title": video.get("title"),
                 "description": video.get("description"),
                 "tags": video.get("tags")
-            }
+            },
+            privacy=privacy
         )
         
         return {"message": "Upload initiated via Celery worker", "video_id": video_id}

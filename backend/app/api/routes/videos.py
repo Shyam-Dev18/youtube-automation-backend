@@ -66,6 +66,27 @@ def _normalize_video_row(row: dict) -> dict:
         "updated_at": row.get("updated_at"),
     }
 
+@router.get("/{video_id}", response_model=VideoResponse)
+def get_video_by_id(
+    video_id: str,
+    supabase: Client = Depends(get_supabase_client),
+    _user=Depends(get_current_user),
+):
+    """
+    Get a single video by ID. Efficient endpoint for viewing video details.
+    Reduces database query payload compared to fetching all videos.
+    """
+    try:
+        response = supabase.table("videos").select("*").eq("id", video_id).execute()
+        if not response.data:
+            raise HTTPException(status_code=404, detail="Video not found")
+        return _normalize_video_row(response.data[0])
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+
 @router.get("/", response_model=List[VideoResponse])
 def list_videos(
     status: Optional[str] = Query(None, description="Filter by video status. Use 'all' to load all videos."),
@@ -78,6 +99,7 @@ def list_videos(
     
     By default, returns only unuploaded/pending videos to avoid over-fetching.
     Use load_all=true or status=all to load all videos on-demand.
+    For single video retrieval, use GET /{video_id} instead.
     """
     try:
         query = supabase.table("videos").select("*")

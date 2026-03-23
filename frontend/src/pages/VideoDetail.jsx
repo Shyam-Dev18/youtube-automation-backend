@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+//import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { useVideo } from '../hooks/useVideo'
@@ -75,14 +76,25 @@ export default function VideoDetail() {
   const [tags, setTags] = useState([])
   const [dirty, setDirty] = useState(false)
 
-  useEffect(() => {
-    if (video) {
-      setTitle(video.title || '')
-      setDescription(video.description || '')
-      setTags(video.tags || [])
-      setDirty(false)
-    }
-  }, [video])
+  // useEffect(() => {
+  //   if (video) {
+  //     setTitle(video.title || '')
+  //     setDescription(video.description || '')
+  //     setTags(video.tags || [])
+  //     setDirty(false)
+  //   }
+  // }, [video])
+
+  // Use a key on the editor container or reset state when video ID changes
+  // to avoid synchronous setState in useEffect for initial data population
+  const [prevVideoId, setPrevVideoId] = useState(null)
+  if (video && video.id !== prevVideoId) {
+    setPrevVideoId(video.id)
+    setTitle(video.title || '')
+    setDescription(video.description || '')
+    setTags(video.tags || [])
+    setDirty(false)
+  }
 
   const handleSave = async () => {
     const updates = {}
@@ -180,10 +192,10 @@ export default function VideoDetail() {
   return (
     <Layout>
       {/* Header */}
-      <div className="flex items-start justify-between gap-4 mb-6 bg-gradient-to-r from-[#1a2236]/50 to-[#161b27]/30 rounded-xl px-5 py-4 border border-indigo-500/10">
+      <div className="flex items-start justify-between gap-4 mb-6 bg-linear-to-r from-[#1a2236]/50 to-[#161b27]/30 rounded-xl px-5 py-4 border border-indigo-500/10">
         <div>
           <button onClick={() => navigate('/')} className="text-slate-500 hover:text-slate-300 text-sm mb-2 block transition-colors">← Dashboard</button>
-          <h2 className="text-xl font-bold bg-gradient-to-r from-slate-100 to-slate-300 bg-clip-text text-transparent leading-snug">{video?.title || 'Untitled Video'}</h2>
+          <h2 className="text-xl font-bold bg-linear-to-r from-slate-100 to-slate-300 bg-clip-text text-transparent leading-snug">{video?.title || 'Untitled Video'}</h2>
         </div>
         <StatusBadge status={video?.status} />
       </div>
@@ -193,9 +205,9 @@ export default function VideoDetail() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Editor */}
         <div className="lg:col-span-2 space-y-5">
-          <div className="bg-gradient-to-br from-[#1a2236] to-[#161b27] border border-indigo-500/20 rounded-2xl p-6 space-y-5 shadow-lg shadow-indigo-500/5">
+          <div className="bg-linear-to-br from-[#1a2236] to-[#161b27] border border-indigo-500/20 rounded-2xl p-6 space-y-5 shadow-lg shadow-indigo-500/5">
             {!isEditable && (
-              <div className="bg-gradient-to-r from-amber-500/10 to-orange-500/10 border border-amber-500/30 rounded-lg p-3 mb-3">
+              <div className="bg-linear-to-r from-amber-500/10 to-orange-500/10 border border-amber-500/30 rounded-lg p-3 mb-3">
                 <p className="text-amber-400 text-xs font-semibold">⚠ This video has been uploaded and cannot be edited.</p>
               </div>
             )}
@@ -252,7 +264,7 @@ export default function VideoDetail() {
                   <button
                     onClick={handleSave}
                     disabled={saving || !dirty}
-                    className="px-5 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg transition-all duration-200 flex items-center gap-2 shadow-lg shadow-indigo-500/30"
+                    className="px-5 py-2 bg-linear-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg transition-all duration-200 flex items-center gap-2 shadow-lg shadow-indigo-500/30"
                   >
                     {saving ? <><Spinner size="sm" /> Saving…</> : '💾 Save Changes'}
                   </button>
@@ -268,7 +280,7 @@ export default function VideoDetail() {
                   <button
                     onClick={handleRewrite}
                     disabled={rewriting}
-                    className="px-5 py-2 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-all duration-200 flex items-center gap-2 shadow-lg shadow-violet-500/30"
+                    className="px-5 py-2 bg-linear-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-all duration-200 flex items-center gap-2 shadow-lg shadow-violet-500/30"
                   >
                     {rewriting ? <><Spinner size="sm" /> Rewriting…</> : '🤖 Rewrite With Gemini'}
                   </button>
@@ -290,7 +302,7 @@ export default function VideoDetail() {
         {/* Sidebar */}
         <div className="space-y-4">
           {/* Upload Control */}
-          <div className="bg-gradient-to-br from-[#1a2236] to-[#161b27] border border-indigo-500/20 rounded-2xl p-5 shadow-lg shadow-indigo-500/5">
+          <div className="bg-linear-to-br from-[#1a2236] to-[#161b27] border border-indigo-500/20 rounded-2xl p-5 shadow-lg shadow-indigo-500/5">
             <h3 className="text-slate-200 font-semibold text-sm uppercase tracking-wider mb-4">Upload Control</h3>
             {isCompleted && video.youtube_video_id ? (
               <div className="space-y-2">
@@ -330,7 +342,7 @@ export default function VideoDetail() {
               <button
                 onClick={handleUpload}
                 disabled={!canUpload || uploading}
-                className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-2.5 rounded-lg text-sm transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/30"
+                className="w-full bg-linear-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-2.5 rounded-lg text-sm transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/30"
               >
                 {uploading ? <><Spinner size="sm" /> Queueing…</> : '🚀 Approve & Upload'}
               </button>
@@ -340,7 +352,7 @@ export default function VideoDetail() {
                 <button
                   onClick={handleRetryUpload}
                   disabled={uploading}
-                  className="w-full bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg text-sm transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-amber-500/30"
+                  className="w-full bg-linear-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg text-sm transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-amber-500/30"
                 >
                   {uploading ? <><Spinner size="sm" /> Retrying…</> : '🔄 Retry Upload'}
                 </button>
@@ -352,7 +364,7 @@ export default function VideoDetail() {
           </div>
 
           {/* Telemetry */}
-          <div className="bg-gradient-to-br from-[#1a2236] to-[#161b27] border border-indigo-500/20 rounded-2xl p-5 space-y-3 shadow-lg shadow-indigo-500/5">
+          <div className="bg-linear-to-br from-[#1a2236] to-[#161b27] border border-indigo-500/20 rounded-2xl p-5 space-y-3 shadow-lg shadow-indigo-500/5">
             <h3 className="text-slate-200 font-semibold text-sm uppercase tracking-wider">Details</h3>
             {[
               ['Drive File ID', video?.drive_file_id],

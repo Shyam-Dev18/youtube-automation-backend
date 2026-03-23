@@ -14,10 +14,10 @@ export default function VideoCard({ video }) {
   return (
     <Link
       to={`/video/${video.id}`}
-      className="block p-5 rounded-2xl bg-gradient-to-br from-[#1a2236] to-[#161b27] border border-slate-700/40 hover:border-indigo-500/60 hover:shadow-xl hover:shadow-indigo-500/10 transition-all duration-300 group overflow-hidden relative"
+      className="block p-5 rounded-2xl bg-linear-to-br from-[#1a2236] to-[#161b27] border border-slate-700/40 hover:border-indigo-500/60 hover:shadow-xl hover:shadow-indigo-500/10 transition-all duration-300 group overflow-hidden relative"
     >
       {/* Gradient overlay on hover */}
-      <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/0 to-purple-500/0 group-hover:from-indigo-500/5 group-hover:to-purple-500/5 transition-all duration-300 pointer-events-none"></div>
+      <div className="absolute inset-0 bg-linear-to-br from-indigo-500/0 to-purple-500/0 group-hover:from-indigo-500/5 group-hover:to-purple-500/5 transition-all duration-300 pointer-events-none"></div>
       <div className="relative z-10">
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
