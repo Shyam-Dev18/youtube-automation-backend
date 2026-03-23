@@ -1,0 +1,17 @@
+.git
+.gitignore
+__pycache__/
+.pytest_cache/
+venv/
+.venv/
+tests/
+logs/
+node_modules/
+client_secrets.json
+token.json
+.env
+*.pyc
+*.pyo
+*.pyd
+*.swp
+*.swo

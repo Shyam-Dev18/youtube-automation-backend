@@ -1,30 +1,60 @@
-version: '3.8'
+version: "3.9"
 
 services:
-  # Supabase and Gemini are external, so we just need our app and redis
+  # Local Redis for dockerized dev/staging. In production, prefer managed Redis.
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
   api:
-    build: .
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
-    volumes:
-      - .:/app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: youtube-automation-backend:latest
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
     env_file:
       - .env
+    environment:
+      # Container-friendly defaults for mounted/injected Google secret files.
+      GOOGLE_CREDENTIALS_FILE: ${GOOGLE_CREDENTIALS_FILE:-/run/secrets/google/client_secrets.json}
+      GOOGLE_TOKEN_FILE: ${GOOGLE_TOKEN_FILE:-/var/lib/yt-automation/token.json}
     ports:
       - "8000:8000"
+    volumes:
+      - backend_data:/app/data
+      - google_token:/var/lib/yt-automation
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
 
   worker:
-    build: .
-    command: celery -A app.workers.celery_app worker --loglevel=info
-    volumes:
-      - .:/app
+    image: youtube-automation-backend:latest
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "--loglevel=info"]
+    restart: unless-stopped
     env_file:
       - .env
+    environment:
+      GOOGLE_CREDENTIALS_FILE: ${GOOGLE_CREDENTIALS_FILE:-/run/secrets/google/client_secrets.json}
+      GOOGLE_TOKEN_FILE: ${GOOGLE_TOKEN_FILE:-/var/lib/yt-automation/token.json}
+    volumes:
+      - backend_data:/app/data
+      - google_token:/var/lib/yt-automation
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
+
+volumes:
+  backend_data:
+  google_token:

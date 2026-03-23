@@ -1,251 +1,176 @@
-# Frontend Application Documentation
+# Frontend Application
 
-React-based operator control panel for video lifecycle orchestration.
+React control panel for managing the video queue and interacting with the backend API.
+
+This frontend is optional. The backend works fully without it.
 
 ## Purpose
 
-Provide a secure, responsive interface for:
+- Authenticate operators (Supabase session mode) or run in backend API key mode.
+- Create and edit video records.
+- Trigger metadata sanitize/rewrite actions.
+- Trigger, cancel, and retry uploads.
+- Manage backend runtime settings from UI.
 
-- Authentication and authorization via Supabase
-- Video record creation, review, and metadata editing
-- Metadata enhancement selection (sanitize or Gemini rewrite)
-- Asynchronous job dispatch and status monitoring
-- Graceful error handling and failure recovery prompts
+## Tech Stack
 
-## Technical Stack
+- React 19
+- Vite
+- React Router
+- Axios
+- Supabase JS
+- Tailwind CSS
 
-| Layer | Technology | Purpose |
-|-------|-----------|---------|
-| Build | Vite | Fast module bundling and HMR dev experience |
-| Runtime | React 19 | Component composition and state management |
-| Routing | React Router v6 | Client-side page navigation |
-| API Client | Axios | HTTP with JWT interceptor |
-| Auth | Supabase JS | JWT token lifecycle and auth UI |
-| Styling | Tailwind CSS | Utility-first CSS for consistent design |
+## Backend Dependency
 
-## Architecture
+The frontend expects a reachable backend URL via environment variable:
 
-### State Management
+- VITE_API_URL
 
-**Component-Level State**: React hooks (useState) for form data, loading states, and UI toggles.
+The backend contract uses normalized success/error envelopes. The frontend API client unwraps this envelope and normalizes errors for UI use.
 
-**Data Fetching**: Custom hooks (useVideos, useVideo) encapsulate API contracts and optimistic updates.
+## Authentication Modes
 
-**Persistent Settings**: localStorage-backed helper (lib/settings.js) for operator preferences (auto-upload mode, default tags, etc.).
+### Mode 1: Supabase Session (default)
 
-### Key Hooks
+- User signs in on login page.
+- Access token is attached to API requests.
 
-| Hook | Responsibility |
-|------|-----------------|
-| useVideos | Fetch and filter video list; manage pagination |
-| useVideo | Single video mutations; optimistic UI updates |
-| useAutoUpload | Poll for in-progress uploads; auto-trigger mode |
+### Mode 2: Backend API Key Mode
 
-### API Integration
+- Set VITE_BACKEND_API_KEY in env, or
+- Enter API key in login screen to store as runtime key.
 
-**Client** (`lib/api.js`):
-- Axios instance with automatic JWT injection
-- Error normalization for consistent UI error handling
-- Retry logic for transient failures
+This mode is useful for private internal dashboards without user auth flows.
 
-**Contracts**:
-- All requests include `Authorization: Bearer <token>` header
-- Backend returns 403 if user token expired
-- UI redirects to login on 401
-
-### Pages
-
-| Route | Component | Purpose |
-|-------|-----------|---------|
-| `/login` | Login.jsx | Supabase email/password entry |
-| `/dashboard` | Dashboard.jsx | Video queue grid, status filtering |
-| `/video/:id` | VideoDetail.jsx | Metadata editor, upload control, telemetry |
-| `/settings` | Settings.jsx | Auto-upload toggle, default metadata |
-
-### Layout & Components
-
-**Layout.jsx**: Sidebar navigation, authenticated header, consistent spacing.
-
-**VideoCard.jsx**: Compact video record summary with status badge and error indicator.
-
-**StatusBadge.jsx**: Visual indicator for record state (pending, uploading, uploaded, failed, cancelled).
-
-**Spinner, ErrorBanner**: Reusable feedback components.
-
-## Setup & Development
+## Setup (Local)
 
 ### Prerequisites
 
-- Node 18+
-- Supabase project with auth configured
-- Backend running at `VITE_API_URL`
+- Node.js 18+
+- Running backend API
 
-### Local Setup
+### Install and Run
 
 ```bash
 npm install
-
 cp .env.example .env
-# Edit .env:
-# VITE_API_URL=http://localhost:8000
-# VITE_SUPABASE_URL=https://your-project.supabase.co
-# VITE_SUPABASE_ANON_KEY=<your-anon-key>
-
 npm run dev
-# http://localhost:5173
 ```
 
-### Build & Testing
+Default local URL:
+
+- http://127.0.0.1:5173
+
+## Environment Variables
+
+From .env.example:
+
+- VITE_API_URL=http://localhost:8000
+- VITE_SUPABASE_URL=https://your-project.supabase.co
+- VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
+- VITE_BACKEND_API_KEY= (optional)
+
+For production, set these in your hosting platform environment.
+
+## Key Functional Areas
+
+### Dashboard
+
+- Status-based queue view
+- Search and pagination
+- Create new video records
+
+### Video Detail
+
+- Metadata edit (title/description/tags)
+- Sanitize and rewrite operations
+- Upload action controls (trigger/cancel/retry)
+
+### Settings
+
+- Auto-upload toggle and interval
+- Privacy default
+- Extra tags and description defaults
+- Sync with backend settings API
+
+## Auto-Upload Behavior
+
+The frontend auto-upload runner:
+
+- polls queue on interval,
+- processes pending items,
+- triggers upload when conditions are met,
+- retries safely with cooldown safeguards.
+
+The runner now minimizes request volume by:
+
+- using a single queue fetch per cycle,
+- syncing remote settings with caching,
+- avoiding settings update event loops.
+
+## Build and Quality
+
+Lint:
 
 ```bash
-# Production build
-npm run build
-# Output in dist/
+npm run lint
+```
 
-# Preview production build locally
+Production build:
+
+```bash
+npm run build
+```
+
+Preview build:
+
+```bash
 npm run preview
 ```
 
 ## Deployment
 
-### Vercel (Recommended)
+Recommended static hosting:
 
-1. Connect GitHub repository to Vercel
-2. Set root directory: `frontend`
-3. Build command: `npm run build`
-4. Output directory: `dist`
-5. Environment variables:
-   - `VITE_API_URL` → deployed backend URL
-   - `VITE_SUPABASE_URL` → Supabase project URL
-   - `VITE_SUPABASE_ANON_KEY` → anon key
-6. Deploy
+- Vercel
+- Netlify
+- Cloudflare Pages
 
-### Alternative Hosts
+Typical config:
 
-- **Netlify**: Same env vars, select `dist` as publish directory
-- **CloudFlare Pages**: Same build/output config
-- **S3 + CloudFront**: Manual build (npm run build) + upload dist/ folder
+- Build command: npm run build
+- Output directory: dist
+- Root directory: frontend
 
-## UX Behavior & Constraints
+Set production env values:
 
-### Authenticated Routes
-
-All routes except `/login` redirect to login if user is not authenticated.
-
-### Video Editing
-
-- **Metadata locked for uploaded videos**: Title, description, tags are read-only.
-- **Sanitize/Rewrite hidden for uploaded videos**: These operations only apply to pending records.
-- **Delete only for non-terminal states**: Uploading and uploaded records cannot be deleted.
-
-**Rationale**: Prevent accidental mutation of published records.
-
-### Asynchronous Job Status
-
-- **Uploading state**: Refresh button checks current status; Cancel button marks job as cancelled.
-- **Failed state**: Retry button resets record to ready_to_upload, re-enqueueing work.
-- **Cancelled state**: Retry button same behavior.
-
-### Polling
-
-During upload, frontend polls backend every 5 seconds to reflect status changes. Polling stops when status reaches terminal state (uploaded, failed, cancelled) or timeout.
-
-### Error Handling
-
-- API errors with user-facing messages appear in ErrorBanner at top of detail view.
-- Form validation errors appear inline near affected fields.
-- Network errors trigger automatic retry with exponential backoff.
-
-## Performance Optimization
-
-### Code Splitting
-
-Vite automatically chunks route components; lazy loading occurs at page transition.
-
-### Asset Optimization
-
-- Tailwind CSS tree-shakes unused utilities during build.
-- Images and videos not hosted on frontend; links to external CDNs or Drive.
-
-### API Call Patterns
-
-- Video list: Fetches only pending/uploading records by default; on-demand toggle loads uploaded records.
-- Video detail: Single fetch on mount; refresh button for manual update.
-
-## Security
-
-### Token Management
-
-- Supabase JS client handles token refresh automatically.
-- Axios interceptor appends token to every API request.
-- No tokens stored in localStorage; Supabase uses session-based cookies + URL params.
-
-### Input Validation
-
-- Metadata fields validated server-side only; client-side hints for UX.
-- No executable code or scripts injected into user inputs.
-
-### CORS
-
-- Backend whitelist frontend domain.
-- In production, ensure frontend URL is registered with Supabase console.
-
-## Development Workflow
-
-### Adding a New Page
-
-1. Create component in `pages/`.
-2. Add route to `App.jsx` (React Router).
-3. Add navigation link in `Layout.jsx`.
-4. Use `useVideo()` or `useVideos()` for data.
-
-### Adding an API Endpoint
-
-1. Define function in `lib/api.js`.
-2. Call from hook (e.g., `useVideo.js`).
-3. Handle loading/error states in component.
-4. Display feedback via toast or ErrorBanner.
-
-### Styling
-
-- Use Tailwind utility classes; avoid custom CSS when possible.
-- Dark theme is primary (dark slate background with indigo accents).
-- Consistent spacing: 8px base unit (p-1 = 0.25rem = 4px, p-2 = 0.5rem = 8px).
+- VITE_API_URL -> deployed backend API URL
+- VITE_SUPABASE_URL -> Supabase project URL (if session mode)
+- VITE_SUPABASE_ANON_KEY -> Supabase anon key (if session mode)
+- VITE_BACKEND_API_KEY -> optional fixed backend key mode
 
 ## Troubleshooting
 
-### "Invalid credentials" at login
+1. UI loads but no data:
+- verify VITE_API_URL
+- verify backend CORS allows frontend origin
+- verify auth mode and credentials
 
-- Verify Supabase project is active and auth enabled
-- Confirm VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are correct
-- Check Supabase auth settings for allowed methods (email/password)
+2. Upload actions do nothing:
+- verify backend worker is running
+- verify Redis connectivity in backend
+- inspect backend and worker logs
 
-### "Cannot reach backend" errors
+3. rewrite failures:
+- check backend Gemini key and quota
 
-- Verify backend is running at VITE_API_URL
-- Check browser console for 404 or CORS errors
-- Ensure backend has frontend domain in CORS whitelist
+4. slow initial page load:
+- check backend health/readiness
+- confirm no repeated auth failures in browser network panel
 
-### Videos not appearing
+## Notes for API-Only Deployments
 
-- Check VideoList hook for correct status filter
-- Monitor browser Network tab to see GET /api/videos response
-- If empty, seed database via backend script
+If your organization uses a separate custom frontend/client, this app is optional.
 
-### Upload stuck in uploading state
-
-- Check backend logs for worker errors
-- Verify Google OAuth token is valid
-- Try Cancel button to reset state
-
-## Deployment Checklist
-
-- [ ] Environment variables set in deployment platform
-- [ ] Backend URL points to deployed API (HTTPS)
-- [ ] Supabase auth URLs include frontend domain
-- [ ] Production build tested locally (npm run preview)
-- [ ] Bundle size analyzed (npm run build traces warnings)
-- [ ] Error reporting configured (e.g., Sentry)
-- [ ] Analytics configured (optional)
-- [ ] SSL certificate valid
-- [ ] CORS headers verified on backend
+You can deploy only backend services and keep this frontend as a reference operator console for internal use or diagnostics.

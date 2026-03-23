@@ -1,284 +1,302 @@
-# Backend Service Documentation
+# Backend Service
 
-Asynchronous task execution layer for video upload orchestration, built on FastAPI and Celery.
+FastAPI + Celery backend for video metadata processing and YouTube upload orchestration.
 
-## Purpose
+This service is designed to run as a standalone backend API that can be consumed by:
 
-This service provides two primary functions:
+- the included frontend dashboard,
+- another internal module,
+- or any external client with valid auth.
 
-1. **Control Plane** (FastAPI): Authenticated REST API for video lifecycle control, metadata enhancement, and job dispatch.
-2. **Execution Plane** (Celery): Distributed worker pool claiming and executing long-running upload tasks with failure recovery.
+## Responsibilities
 
-## Architecture
+- Store and manage video queue records.
+- Validate metadata and enforce state transitions.
+- Sanitize and optionally rewrite metadata.
+- Dispatch uploads asynchronously to Celery workers.
+- Expose runtime settings as persisted backend state.
+- Provide deterministic error codes and health/readiness signals.
 
-### FastAPI Application (`app/main.py`)
+## Service Architecture
 
-All routes require valid Supabase JWT in `Authorization` header.
+### API Layer
 
-**Route Groups**:
+- Framework: FastAPI
+- Main entry: app/main.py
+- Route groups:
+  - app/api/routes/videos.py
+  - app/api/routes/metadata.py
+  - app/api/routes/upload.py
+  - app/api/routes/settings.py
 
-- `/api/videos`: CRUD operations for video records
-- `/api/metadata`: Sanitize and rewrite operations
-- `/api/upload`: Queue, cancel, and retry job control
+### Worker Layer
 
-**Patterns**:
+- Celery app: app/workers/celery_app.py
+- Upload task: app/workers/upload_worker.py
 
-- Dependency injection via `Depends()` for auth and database access
-- Structured error responses with HTTP status codes matching semantics
-- Request/response validation via Pydantic models
+Execution pipeline:
 
-### Celery Worker (`app/workers/upload_worker.py`)
+1. API validates trigger conditions.
+2. Task is queued to Redis broker.
+3. Worker atomically claims the video row.
+4. Worker downloads Drive file and uploads to YouTube.
+5. Row status is updated to uploaded or failed.
 
-Single task type: `process_upload_worker_task(video_id, drive_file_id, metadata)`.
+### Data and Integrations
 
-**Execution Flow**:
+- DB: Supabase/PostgreSQL
+- Broker: Redis
+- Google APIs: Drive + YouTube
+- Optional AI provider: Gemini
 
-1. Claim task via atomic state transition (status: pending → uploading).
-2. Short-circuit if already cancelled or non-uploadable.
-3. Download media from Google Drive to `/tmp/{video_id}.mp4`.
-4. Upload to YouTube with metadata.
-5. Persist youtube_video_id and final state.
-6. Cleanup temp file in finally block.
+## Video States
 
-**Failure Handling**:
+Allowed status values:
 
-- Transient errors: Exponential backoff retry (5s, 20s, 80s).
-- Permanent errors (4xx, invalid file format): Immediate fail without retry.
-- Max retries: 3, then marked failed.
+- pending_review
+- ready_to_upload
+- uploading
+- uploaded
+- failed
+- cancelled
 
-### Database Layer (`app/db/`)
+State transitions are enforced centrally to prevent invalid operations.
 
-Supabase PostgreSQL schema with row-level security policies.
+## API Behavior and Contract
 
-**Key Tables**:
+All API routes return a normalized envelope.
 
-- `videos`: Core record with status, metadata, audit fields.
-- Relationships: One record per video, supports concurrent uploads.
+Success shape:
 
-**State Transitions**:
-
+```json
+{
+  "success": true,
+  "message": "...",
+  "data": {},
+  "meta": {}
+}
 ```
-pending_review → ready_to_upload → uploading → uploaded
-                                 ↓
-                              failed ↔ ready_to_upload (retry)
-                                 ↓
-                            cancelled (user-initiated)
+
+Error shape:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "resource_not_found",
+    "message": "...",
+    "details": {},
+    "request_id": "..."
+  }
+}
 ```
 
-### External Integrations
+Common error codes include:
 
-- **Google Auth** (`app/services/google_auth.py`): OAuth2 credential loading and refresh.
-- **Google Drive** (`app/services/storage/drive_service.py`): Streaming download to local temp.
-- **Google YouTube** (`app/services/upload/youtube_service.py`): Video upload with metadata.
-- **Gemini** (`app/services/processing/rewriter.py`): Metadata rewrite via gen AI (optional).
+- auth_required
+- forbidden
+- validation_failed
+- resource_not_found
+- invalid_state_transition
+- dependency_unavailable
+- request_failed
 
-## Setup & Deployment
+## Authentication
 
-### Local Development
+Supported auth modes:
+
+1. Bearer token (Supabase JWT)
+2. API key via X-API-Key header when BACKEND_API_KEY is configured
+
+Use API key mode for backend-only integrations and service-to-service access.
+
+## Setup (Local)
+
+### Prerequisites
+
+- Python 3.11+ (3.12 recommended)
+- Redis instance
+- Supabase project with schema
+- Google OAuth credentials and token
+
+### Install
 
 ```bash
-# Create environment
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-
-# Configure
 cp .env.example .env
-# Edit .env with Supabase, Redis, Gemini API key
+```
 
-# Bootstrap Google OAuth (one-time, interactive)
+### Required Environment Variables
+
+At minimum configure:
+
+- SUPABASE_URL
+- SUPABASE_KEY
+- REDIS_URL
+- GOOGLE_CREDENTIALS_FILE
+- GOOGLE_TOKEN_FILE
+
+Recommended:
+
+- BACKEND_API_KEY
+- GEMINI_API_KEY
+- SETTINGS_STORE_PATH
+- DEFAULT_* runtime defaults
+
+### Initialize Google OAuth Token
+
+```bash
 python scripts/setup_google_auth.py
+```
 
-# Run
+### Run API + Worker Together
+
+```bash
 ./scripts/start_all.sh
 ```
 
-**Services Start**:
-- Celery worker: Listens on Redis broker
-- FastAPI: HTTP on port 8000
+This starts:
 
-### Docker Deployment
+- Celery worker (background)
+- FastAPI server on port 8000
+
+### Run Individually (Useful in Production)
+
+API:
+
+```bash
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Worker:
+
+```bash
+celery -A app.workers.celery_app worker --loglevel=info
+```
+
+## Frontend and Non-Frontend Usage
+
+### With Frontend
+
+Frontend calls this backend directly and uses:
+
+- /api/videos
+- /api/metadata
+- /api/upload
+- /api/settings
+
+### Without Frontend
+
+Any client can use the same routes.
+
+Minimal flow:
+
+1. POST /api/videos
+2. POST /api/upload/{video_id}
+3. GET /api/videos/{video_id}
+
+Optional operations:
+
+- sanitize/rewrite metadata before upload
+- retry failed uploads
+- update backend runtime settings
+
+## Runtime Settings API
+
+Settings are persisted server-side and shared across clients.
+
+- GET /api/settings
+- PUT /api/settings
+
+This is the source of truth for:
+
+- auto upload enablement
+- auto upload interval
+- privacy default
+- extra tags/description defaults
+- API rate limits
+
+## Rate Limiting
+
+Rate limits are enforced by backend dependencies and can be configured via settings.
+
+Current limit keys include:
+
+- rate_limit_upload_per_minute
+- rate_limit_metadata_per_minute
+- rate_limit_general_per_minute
+
+## Health and Readiness
+
+- GET /health: liveness only
+- GET /ready: dependency readiness summary (Redis, Supabase)
+
+A 503 on /ready indicates degraded dependencies and should block production traffic routing.
+
+## Testing
+
+```bash
+source venv/bin/activate
+pytest -q
+```
+
+Test suite covers:
+
+- route contracts
+- validation paths
+- settings persistence
+- upload-route edge cases
+- metadata service behaviors
+
+## Docker and Deployment
+
+### Why Docker is Recommended
+
+- consistent runtime for API and worker
+- simple scaling model
+- reproducible production builds
+
+### Local Docker Compose
 
 ```bash
 docker-compose up --build
 ```
 
-Includes local Redis instance for broker testing.
+### Production Pattern
 
-### Cloud Deployment
+Deploy as two services using same image or two images:
 
-#### Prerequisites
+- API process
+- Worker process
 
-- Supabase project (PostgreSQL database, auth service)
-- Upstash Redis instance (rediss:// URL with TLS)
-- Google OAuth credentials (client_secrets.json)
-- Google OAuth token (token.json, obtained via setup script)
+Both share:
 
-#### Service Replication
+- environment variables
+- secrets
+- network access to Redis and Supabase
 
-Create two workloads in your platform (Koyeb, Railway, Render, etc.):
+## Operational Recommendations
 
-**API Service**:
-```dockerfile
-FROM python:3.12-slim
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY app/ app/
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
-```
+- Monitor worker logs and retry/failure rates.
+- Alert on /ready != 200 for sustained windows.
+- Track queue depth and task lag.
+- Rotate secrets on a schedule.
+- Do not store OAuth artifacts in git.
 
-**Worker Service**:
-```dockerfile
-FROM python:3.12-slim
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY app/ app/
-CMD ["celery", "-A", "app.workers.celery_app", "worker", "--loglevel=info"]
-```
+## Troubleshooting Quick Guide
 
-Both services consume the same environment variables.
+1. Upload stuck in pending_review:
+- check worker is running
+- check Redis connectivity
+- inspect worker log for claim/transition errors
 
-#### Secrets Management
+2. rewrite endpoint returns dependency_unavailable:
+- verify GEMINI_API_KEY and quota/billing
 
-**Google OAuth Credentials**:
+3. ready endpoint returns degraded:
+- inspect Redis URL/TLS settings and Supabase credentials
 
-Create a secret in your platform containing the OAuth client JSON file. Mount or inject as `/run/secrets/client_secrets.json`.
-
-Create another secret for the token JSON file. Mount or inject as `/run/secrets/token.json`.
-
-Set environment variables:
-```env
-GOOGLE_CREDENTIALS_FILE=/run/secrets/client_secrets.json
-GOOGLE_TOKEN_FILE=/run/secrets/token.json
-```
-
-**Alternative**: Encode files as base64 and decode at startup (see root README).
-
-## Configuration
-
-### Environment Variables
-
-| Variable | Required | Example |
-|----------|----------|---------|
-| SUPABASE_URL | Yes | https://xyz.supabase.co |
-| SUPABASE_KEY | Yes | eyJ0eX... (service-role key) |
-| REDIS_URL | Yes | rediss://user:pass@host:port |
-| GOOGLE_CREDENTIALS_FILE | Yes | /run/secrets/client_secrets.json |
-| GOOGLE_TOKEN_FILE | Yes | /run/secrets/token.json |
-| GEMINI_API_KEY | No | ai-... (if using metadata rewrite) |
-| DEFAULT_CHANNEL_HANDLE | No | @MyChannel |
-| ALLOWED_DOMAINS | No | yoursite.com,support.com |
-
-### Celery Tuning
-
-Configured in `app/workers/celery_app.py`:
-
-- `task_ignore_result=True`: Disables Redis result backend writes (50% command reduction).
-- `broker_heartbeat=60`: Heartbeat every 60 seconds (vs default 2s).
-- `worker_prefetch_multiplier=1`: Consume one task at a time.
-- `task_acks_late=True`: Acknowledge after execution (fault-tolerant).
-
-## Testing
-
-### Unit Tests
-
-```bash
-python -m pytest tests/ -xvs
-```
-
-**Test Coverage**:
-- Metadata sanitization (URL/watermark removal, deduplication)
-- Gemini rewrite integration (mocked)
-- Upload idempotency (atomic state transitions)
-- Worker failure recovery (retry, permanent errors)
-- Video CRUD operations and validation
-
-### Integration Tests
-
-Run full stack locally:
-
-```bash
-./scripts/start_all.sh &
-# Wait for both services to be ready
-python tests/seed/insert_video.py
-# Monitor celery.log in logs/
-```
-
-## Troubleshooting
-
-### Service Won't Start
-
-**FastAPI**:
-- Check port 8000 is free: `lsof -i :8000`
-- Verify venv activated: `which python`
-
-**Celery**:
-- Check Redis connectivity: `redis-cli -u $REDIS_URL ping`
-- Check app imports: `python -c 'from app.workers.celery_app import celery_app'`
-
-### Videos Not Downloading
-
-Check worker logs: `tail -f logs/celery.log`
-
-Expected messages:
-- `Starting Drive download` indicates claim succeeded.
-- `Skipping: Video is not in an uploadable state` indicates status guard triggered (expected if record changed).
-
-### Authentication Failures
-
-Verify Google OAuth setup:
-```bash
-python scripts/setup_google_auth.py
-```
-
-Check token is not expired:
-```python
-from app.services.google_auth import get_google_credentials
-creds = get_google_credentials()
-print(f"Valid: {creds.valid}, Expired: {creds.expired}")
-```
-
-### Redis Connection Errors
-
-If using Upstash:
-- Ensure URL is `rediss://` (not `redis://`).
-- Ensure `?ssl_cert_reqs=CERT_NONE` suffix if needed (check Upstash console).
-- Test locally: `redis-cli -u "$REDIS_URL" ping`
-
-## Performance Monitoring
-
-### Metrics to Track
-
-- Queue depth: Number of pending tasks.
-- Worker utilization: Active tasks / worker count.
-- Error rate: Failed tasks / total tasks.
-- Upload duration: YouTube API latency.
-- Redis command latency: Broker throughput.
-
-### Optimization Levers
-
-- **Increase workers**: Horizontal scaling for queue throughput.
-- **Increase concurrency**: `celery worker -c 4` for CPU-bound rewrite tasks.
-- **Adjust heartbeat**: Lower for real-time responsiveness, raise for minimal overhead.
-- **Monitor Upstash quota**: Set alerts on command usage.
-
-## Security Considerations
-
-- Service role key (`SUPABASE_KEY`) never exposed in frontend or client distribution.
-- Google tokens stored with restricted file permissions, never in logs.
-- Temporary video files stored in `/tmp` with restrictive umask.
-- All external API calls use client libraries with built-in TLS verification.
-
-## Deployment Checklist
-
-- [ ] Reserve Supabase project and initialize schema
-- [ ] Provision Upstash Redis instance
-- [ ] Create Google OAuth app and download credentials
-- [ ] Run `setup_google_auth.py` to generate token
-- [ ] Create API service container and deploy
-- [ ] Create worker service container and deploy
-- [ ] Monitor logs for connection errors
-- [ ] Test upload flow end-to-end
-- [ ] Set up alerting for error rates and queue depth
+4. auth failures:
+- verify bearer token validity or BACKEND_API_KEY match
