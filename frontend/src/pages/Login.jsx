@@ -9,6 +9,9 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [apiKeyInput, setApiKeyInput] = useState('')
+
+  const hasEnvApiKey = Boolean((import.meta.env.VITE_BACKEND_API_KEY || '').trim())
 
   useEffect(() => {
     let mounted = true
@@ -47,6 +50,18 @@ export default function Login() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const handleApiKeyMode = () => {
+    const value = apiKeyInput.trim()
+    if (!value && !hasEnvApiKey) {
+      setError('Please enter a backend API key')
+      return
+    }
+    if (value) {
+      window.localStorage.setItem('yt_backend_api_key', value)
+    }
+    navigate('/dashboard', { replace: true })
   }
 
   return (
@@ -116,6 +131,28 @@ export default function Login() {
               {loading ? <><Spinner size="sm" /> Signing in…</> : '🚀 Sign In'}
             </button>
           </form>
+
+          <div className="my-5 border-t border-slate-700/40" />
+
+          <div className="space-y-3">
+            <p className="text-slate-400 text-xs">Standalone backend mode (API key)</p>
+            {!hasEnvApiKey && (
+              <input
+                type="password"
+                value={apiKeyInput}
+                onChange={(e) => setApiKeyInput(e.target.value)}
+                className="w-full bg-[#0f1117]/60 border border-slate-700/40 focus:border-indigo-500/60 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none transition-colors placeholder:text-slate-600"
+                placeholder="Enter backend API key"
+              />
+            )}
+            <button
+              type="button"
+              onClick={handleApiKeyMode}
+              className="w-full bg-slate-700/50 hover:bg-slate-600/60 text-slate-100 font-semibold py-2.5 rounded-lg transition-all duration-200"
+            >
+              Continue With Backend API Key
+            </button>
+          </div>
         </div>
 
         <p className="text-center text-slate-600 text-xs mt-6">

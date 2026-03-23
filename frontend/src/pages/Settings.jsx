@@ -1,10 +1,47 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import { getSettings, saveSettings } from '../lib/settings'
+import { fetchAppSettings, updateAppSettings } from '../lib/api'
+import {
+  fromBackendSettings,
+  getSettings,
+  saveSettings,
+  toBackendSettings,
+} from '../lib/settings'
 import Layout from '../components/Layout'
 
 export default function Settings() {
   const [form, setForm] = useState(() => getSettings())
+  const [loadingRemote, setLoadingRemote] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    let mounted = true
+
+    const load = async () => {
+      setLoadingRemote(true)
+      try {
+        const remote = await fetchAppSettings()
+        const normalized = fromBackendSettings(remote)
+        if (mounted) {
+          setForm(normalized)
+          saveSettings(normalized)
+        }
+      } catch (err) {
+        if (mounted) {
+          toast.error(err.message || 'Failed to load backend settings, using local cache')
+        }
+      } finally {
+        if (mounted) {
+          setLoadingRemote(false)
+        }
+      }
+    }
+
+    load()
+    return () => {
+      mounted = false
+    }
+  }, [])
 
   const handleChange = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }))
@@ -17,10 +54,22 @@ export default function Settings() {
     toast.success(`Auto-upload ${next.autoUploadEnabled ? 'enabled' : 'disabled'}`)
   }
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault()
-    saveSettings(form)
-    toast.success('Settings saved')
+    setSaving(true)
+    try {
+      const payload = toBackendSettings(form)
+      const updated = await updateAppSettings(payload)
+      const normalized = fromBackendSettings(updated)
+      setForm(normalized)
+      saveSettings(normalized)
+      toast.success('Settings saved to backend')
+    } catch (err) {
+      saveSettings(form)
+      toast.error(err.message || 'Failed to save backend settings; local cache updated')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -28,7 +77,9 @@ export default function Settings() {
       <div className="max-w-2xl">
         <div className="mb-6 bg-linear-to-r from-[#1a2236]/50 to-[#161b27]/30 rounded-xl px-5 py-4 border border-indigo-500/10">
           <h2 className="text-2xl font-bold bg-linear-to-r from-slate-100 to-slate-300 bg-clip-text text-transparent">Settings</h2>
-          <p className="text-slate-400 text-sm mt-1">Stored locally in your browser</p>
+          <p className="text-slate-400 text-sm mt-1">
+            {loadingRemote ? 'Syncing from backend…' : 'Synced with backend settings API (local cache fallback)'}
+          </p>
         </div>
 
         <form onSubmit={handleSave} className="space-y-5">
@@ -128,9 +179,10 @@ export default function Settings() {
 
           <button
             type="submit"
+            disabled={saving}
             className="w-full bg-linear-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-semibold py-2.5 rounded-lg transition-all duration-200 shadow-lg shadow-indigo-500/30"
           >
-            💾 Save Settings
+            {saving ? 'Saving…' : '💾 Save Settings'}
           </button>
         </form>
       </div>

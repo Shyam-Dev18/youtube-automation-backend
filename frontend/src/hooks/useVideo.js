@@ -11,6 +11,8 @@ import {
 } from "../lib/api";
 import { getSettings } from "../lib/settings";
 
+const ACTION_COOLDOWN_MS = 1200;
+
 export function useVideo(videoId) {
   const [video, setVideo] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -19,6 +21,15 @@ export function useVideo(videoId) {
   const [sanitizing, setSanitizing] = useState(false);
   const [rewriting, setRewriting] = useState(false);
   const [error, setError] = useState(null);
+  const [lastActionAt, setLastActionAt] = useState(0);
+
+  const ensureCooldown = () => {
+    const now = Date.now();
+    if (now - lastActionAt < ACTION_COOLDOWN_MS) {
+      throw new Error("Please wait a moment before trying again");
+    }
+    setLastActionAt(now);
+  };
 
   const load = useCallback(
     async (options = {}) => {
@@ -29,7 +40,6 @@ export function useVideo(videoId) {
       }
       setError(null);
       try {
-        // Efficiently fetch only this video by ID instead of loading all
         const data = await fetchVideo(videoId);
         setVideo(data);
       } catch (err) {
@@ -61,8 +71,9 @@ export function useVideo(videoId) {
     setSaving(true);
     setError(null);
     try {
+      ensureCooldown();
       const updated = await apiUpdateVideo(videoId, updates);
-      setVideo((prev) => ({ ...prev, ...updated }));
+      setVideo((prev) => ({ ...(prev || {}), ...(updated || {}) }));
       return updated;
     } catch (err) {
       setError(err.message);
@@ -76,10 +87,11 @@ export function useVideo(videoId) {
     setUploading(true);
     setError(null);
     try {
+      ensureCooldown();
       const settings = getSettings();
       const result = await apiTriggerUpload(videoId, settings.videoPrivacy);
-      // Optimistic update
-      setVideo((prev) => ({ ...prev, status: "uploading" }));
+      const status = result.data?.status || "uploading";
+      setVideo((prev) => ({ ...(prev || {}), status }));
       return result;
     } catch (err) {
       setError(err.message);
@@ -93,6 +105,7 @@ export function useVideo(videoId) {
     setUploading(true);
     setError(null);
     try {
+      ensureCooldown();
       const result = await apiCancelUpload(videoId);
       await load({ silent: true });
       return result;
@@ -108,6 +121,7 @@ export function useVideo(videoId) {
     setUploading(true);
     setError(null);
     try {
+      ensureCooldown();
       const result = await apiRetryUpload(videoId);
       // Reload to get updated status
       await load({ silent: true });
@@ -125,6 +139,7 @@ export function useVideo(videoId) {
     setSanitizing(true);
     setError(null);
     try {
+      ensureCooldown();
       const result = await apiSanitizeMetadata({
         title: video.title || "",
         description: video.description || "",
@@ -143,7 +158,7 @@ export function useVideo(videoId) {
         description: result.description,
         tags: result.tags,
       });
-      setVideo((prev) => ({ ...prev, ...updated }));
+      setVideo((prev) => ({ ...(prev || {}), ...(updated || {}) }));
       return result;
     } catch (err) {
       setError(err.message);
@@ -158,9 +173,11 @@ export function useVideo(videoId) {
     setRewriting(true);
     setError(null);
     try {
+      ensureCooldown();
       const result = await apiRewriteMetadata({
         title: video.title || "",
         description: video.description || "",
+        tags: video.tags || [],
       });
 
       const updated = await apiUpdateVideo(videoId, {
@@ -169,7 +186,7 @@ export function useVideo(videoId) {
         tags: result.tags,
       });
 
-      setVideo((prev) => ({ ...prev, ...updated }));
+      setVideo((prev) => ({ ...(prev || {}), ...(updated || {}) }));
       return result;
     } catch (err) {
       setError(err.message);

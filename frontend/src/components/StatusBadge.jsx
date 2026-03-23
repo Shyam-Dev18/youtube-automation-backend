@@ -4,6 +4,7 @@ const STATUS_CONFIG = {
   uploading: { label: 'Uploading', bg: 'bg-indigo-900/40', text: 'text-indigo-300', dot: 'bg-indigo-400 animate-pulse' },
   uploaded: { label: 'Uploaded ✓', bg: 'bg-green-900/40', text: 'text-green-300', dot: 'bg-green-400' },
   failed: { label: 'Failed', bg: 'bg-red-900/40', text: 'text-red-300', dot: 'bg-red-400' },
+  cancelled: { label: 'Cancelled', bg: 'bg-slate-800/70', text: 'text-slate-300', dot: 'bg-slate-400' },
 }
 
 export default function StatusBadge({ status }) {

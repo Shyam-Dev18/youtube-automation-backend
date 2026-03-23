@@ -1,6 +1,7 @@
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { getSettings } from '../lib/settings'
+import { getSettings, SETTINGS_UPDATED_EVENT } from '../lib/settings'
 import toast from 'react-hot-toast'
 
 const NAV = [
@@ -10,10 +11,20 @@ const NAV = [
 
 export default function Layout({ children }) {
   const location = useLocation()
-  const settings = getSettings()
+  const [settings, setSettings] = useState(() => getSettings())
+
+  useEffect(() => {
+    const listener = (event) => {
+      setSettings(event.detail || getSettings())
+    }
+
+    window.addEventListener(SETTINGS_UPDATED_EVENT, listener)
+    return () => window.removeEventListener(SETTINGS_UPDATED_EVENT, listener)
+  }, [])
 
   const handleLogout = async () => {
     await supabase.auth.signOut()
+    window.localStorage.removeItem('yt_backend_api_key')
     toast.success('Logged out')
   }
 

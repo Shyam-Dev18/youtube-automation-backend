@@ -1,38 +1,100 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import toast from "react-hot-toast";
 import {
+  fetchAppSettings,
   fetchVideos,
   updateVideo,
   triggerUpload,
   sanitizeMetadata,
   rewriteMetadata,
 } from "../lib/api";
-import { getSettings, SETTINGS_UPDATED_EVENT } from "../lib/settings";
+import {
+  fromBackendSettings,
+  getSettings,
+  SETTINGS_UPDATED_EVENT,
+} from "../lib/settings";
+
+const RUN_COOLDOWN_MS = 3000;
+const VIDEO_RETRY_COOLDOWN_MS = 60000;
+const SETTINGS_SYNC_MS = 60000;
 
 export function useAutoUpload() {
   const intervalRef = useRef(null);
-  const processedVideosRef = useRef(new Set());
+  const attemptedVideosRef = useRef(new Map());
+  const runningRef = useRef(false);
+  const lastRunRef = useRef(0);
+  const settingsRef = useRef(getSettings());
+  const lastSettingsSyncRef = useRef(0);
 
-  const run = async () => {
-    const settings = getSettings();
-    if (!settings.autoUploadEnabled) return;
+  const canAttemptVideo = (videoId) => {
+    const lastAttemptAt = attemptedVideosRef.current.get(videoId) || 0;
+    return Date.now() - lastAttemptAt >= VIDEO_RETRY_COOLDOWN_MS;
+  };
+
+  const markVideoAttempt = (videoId) => {
+    attemptedVideosRef.current.set(videoId, Date.now());
+  };
+
+  const loadEffectiveSettings = async () => {
+    settingsRef.current = getSettings();
+    const now = Date.now();
+    if (now - lastSettingsSyncRef.current < SETTINGS_SYNC_MS) {
+      return settingsRef.current;
+    }
 
     try {
-      // Fetch newly created and ready-to-upload videos
-      const pendingVideos = await fetchVideos("pending_review");
-      const readyVideos = await fetchVideos("ready_to_upload");
+      const remote = await fetchAppSettings();
+      const normalized = fromBackendSettings(remote);
+      settingsRef.current = normalized;
+      lastSettingsSyncRef.current = now;
+      return normalized;
+    } catch {
+      return settingsRef.current;
+    }
+  };
 
-      const allVideos = [
-        ...(Array.isArray(pendingVideos) ? pendingVideos : []),
-        ...(Array.isArray(readyVideos) ? readyVideos : []),
-      ].filter((v) => !v.youtube_video_id); // Skip already uploaded
+  const run = useCallback(async () => {
+    if (runningRef.current) return;
+    if (Date.now() - lastRunRef.current < RUN_COOLDOWN_MS) return;
+
+    runningRef.current = true;
+    lastRunRef.current = Date.now();
+
+    const settings = await loadEffectiveSettings();
+    if (!settings.autoUploadEnabled) {
+      runningRef.current = false;
+      return;
+    }
+
+    try {
+      // Fetch active queue once, then filter statuses in memory.
+      const queueResp = await fetchVideos({
+        loadAll: false,
+        limit: 100,
+        offset: 0,
+      });
+
+      const queueVideos = Array.isArray(queueResp.items) ? queueResp.items : [];
+
+      const allVideos = [...queueVideos].filter(
+        (v) =>
+          !v.youtube_video_id &&
+          (v.status === "pending_review" || v.status === "ready_to_upload"),
+      );
+
+      const currentIds = new Set(allVideos.map((v) => v.id));
+      for (const trackedId of attemptedVideosRef.current.keys()) {
+        if (!currentIds.has(trackedId)) {
+          attemptedVideosRef.current.delete(trackedId);
+        }
+      }
 
       for (const video of allVideos) {
-        // Skip if already processed in this session
-        if (processedVideosRef.current.has(video.id)) continue;
+        // Retry videos with a cooldown instead of permanently skipping them.
+        if (!canAttemptVideo(video.id)) continue;
 
         try {
-          processedVideosRef.current.add(video.id);
+          markVideoAttempt(video.id);
 
           // Auto-process pending_review videos: sanitize + rewrite + upload
           if (video.status === "pending_review") {
@@ -98,8 +160,8 @@ export function useAutoUpload() {
           await triggerUpload(video.id, settings.videoPrivacy);
           toast.success(`Auto-uploaded: ${video.title || video.id}`);
         } catch (err) {
-          // Remove from processed set to allow retry on next cycle
-          processedVideosRef.current.delete(video.id);
+          // Allow immediate retry on next cycle for errors.
+          attemptedVideosRef.current.delete(video.id);
           // Ignore 409 (already uploading) and similar idempotency errors
           if (
             !err.message?.includes("409") &&
@@ -111,8 +173,10 @@ export function useAutoUpload() {
       }
     } catch {
       // Silently ignore network errors during polling
+    } finally {
+      runningRef.current = false;
     }
-  };
+  }, []);
 
   useEffect(() => {
     const startInterval = () => {
@@ -120,7 +184,8 @@ export function useAutoUpload() {
         clearInterval(intervalRef.current);
       }
       // 5 minutes default polling (user can adjust in settings, min 1 minute)
-      const settings = getSettings();
+      settingsRef.current = getSettings();
+      const settings = settingsRef.current;
       const intervalMs = Math.max(
         60000,
         (settings.pollIntervalSeconds || 300) * 1000,
@@ -130,6 +195,8 @@ export function useAutoUpload() {
     };
 
     const onSettingsUpdate = () => {
+      settingsRef.current = getSettings();
+      lastSettingsSyncRef.current = 0;
       startInterval(); // Restart with new interval if settings change
     };
 
@@ -140,5 +207,5 @@ export function useAutoUpload() {
       window.removeEventListener(SETTINGS_UPDATED_EVENT, onSettingsUpdate);
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, []);
+  }, [run]);
 }

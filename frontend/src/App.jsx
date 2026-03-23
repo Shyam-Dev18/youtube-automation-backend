@@ -9,6 +9,16 @@ import VideoDetail from './pages/VideoDetail'
 import Settings from './pages/Settings'
 import Spinner from './components/Spinner'
 
+const hasApiKeyMode = () => {
+  const envKey = import.meta.env.VITE_BACKEND_API_KEY
+  try {
+    const localKey = window.localStorage.getItem('yt_backend_api_key')
+    return Boolean((envKey || localKey || '').trim())
+  } catch {
+    return Boolean((envKey || '').trim())
+  }
+}
+
 function AuthGate({ children }) {
   const [session, setSession] = useState(undefined) // undefined = loading
 
@@ -30,6 +40,7 @@ function AuthGate({ children }) {
     )
   }
 
+  if (!session && hasApiKeyMode()) return children
   if (!session) return <Navigate to="/login" replace />
   return children
 }

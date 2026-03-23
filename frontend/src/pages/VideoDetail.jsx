@@ -1,4 +1,3 @@
-//import { useState, useEffect } from 'react'
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -71,37 +70,30 @@ export default function VideoDetail() {
     deleteVideo,
   } = useVideo(id)
 
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [tags, setTags] = useState([])
+  const [draft, setDraft] = useState({
+    videoId: null,
+    title: '',
+    description: '',
+    tags: [],
+  })
   const [dirty, setDirty] = useState(false)
 
-  // useEffect(() => {
-  //   if (video) {
-  //     setTitle(video.title || '')
-  //     setDescription(video.description || '')
-  //     setTags(video.tags || [])
-  //     setDirty(false)
-  //   }
-  // }, [video])
-
-  // Use a key on the editor container or reset state when video ID changes
-  // to avoid synchronous setState in useEffect for initial data population
-  const [prevVideoId, setPrevVideoId] = useState(null)
-  if (video && video.id !== prevVideoId) {
-    setPrevVideoId(video.id)
-    setTitle(video.title || '')
-    setDescription(video.description || '')
-    setTags(video.tags || [])
-    setDirty(false)
+  if (video && draft.videoId !== video.id) {
+    setDraft({
+      videoId: video.id,
+      title: video.title || '',
+      description: video.description || '',
+      tags: video.tags || [],
+    })
+    if (dirty) setDirty(false)
   }
 
   const handleSave = async () => {
     const updates = {}
-    if (title !== video.title) updates.title = title
-    if (description !== video.description) updates.description = description
-    const tagsChanged = JSON.stringify(tags) !== JSON.stringify(video.tags)
-    if (tagsChanged) updates.tags = tags
+    if (draft.title !== video.title) updates.title = draft.title
+    if (draft.description !== video.description) updates.description = draft.description
+    const tagsChanged = JSON.stringify(draft.tags) !== JSON.stringify(video.tags)
+    if (tagsChanged) updates.tags = draft.tags
     if (!Object.keys(updates).length) { toast('No changes to save'); return }
     try {
       await saveVideo(updates)
@@ -128,15 +120,16 @@ export default function VideoDetail() {
 
   const handleUpload = async () => {
     try {
-      await triggerUpload()
-      toast.success('Upload started!')
+      const result = await triggerUpload()
+      const msg = result?.message || 'Upload started!'
+      toast.success(msg)
     } catch (err) { toast.error(err.message) }
   }
 
   const handleCancelUpload = async () => {
     try {
-      await cancelUpload()
-      toast.success('Upload cancelled')
+      const result = await cancelUpload()
+      toast.success(result?.message || 'Upload cancelled')
     } catch (err) {
       toast.error(err.message)
     }
@@ -144,8 +137,8 @@ export default function VideoDetail() {
 
   const handleRetryUpload = async () => {
     try {
-      await retryUpload()
-      toast.success('Upload reset for retry')
+      const result = await retryUpload()
+      toast.success(result?.message || 'Upload reset for retry')
     } catch (err) {
       toast.error(err.message)
     }
@@ -218,13 +211,16 @@ export default function VideoDetail() {
               <label className="block text-slate-400 text-xs mb-1.5 font-semibold">Title <span className="text-slate-600">(max 100 chars)</span></label>
               <input
                 type="text"
-                value={title}
+                value={draft.title}
                 maxLength={100}
                 disabled={!isEditable}
-                onChange={(e) => { setTitle(e.target.value); setDirty(true) }}
+                onChange={(e) => {
+                  setDraft((prev) => ({ ...prev, title: e.target.value }))
+                  setDirty(true)
+                }}
                 className="w-full bg-[#0f1117]/60 border border-slate-700/40 focus:border-indigo-500/60 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               />
-              <p className={`text-xs mt-1 text-right ${title.length > 90 ? 'text-amber-400' : 'text-slate-600'}`}>{title.length}/100</p>
+              <p className={`text-xs mt-1 text-right ${draft.title.length > 90 ? 'text-amber-400' : 'text-slate-600'}`}>{draft.title.length}/100</p>
             </div>
 
             {/* Description */}
@@ -232,13 +228,16 @@ export default function VideoDetail() {
               <label className="block text-slate-400 text-xs mb-1.5 font-semibold">Description <span className="text-slate-600">(max 5000 chars)</span></label>
               <textarea
                 rows={8}
-                value={description}
+                value={draft.description}
                 maxLength={5000}
                 disabled={!isEditable}
-                onChange={(e) => { setDescription(e.target.value); setDirty(true) }}
+                onChange={(e) => {
+                  setDraft((prev) => ({ ...prev, description: e.target.value }))
+                  setDirty(true)
+                }}
                 className="w-full bg-[#0f1117]/60 border border-slate-700/40 focus:border-indigo-500/60 text-slate-100 rounded-lg px-4 py-2.5 text-sm outline-none resize-y font-mono disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               />
-              <p className={`text-xs mt-1 text-right ${description.length > 4800 ? 'text-amber-400' : 'text-slate-600'}`}>{description.length}/5000</p>
+              <p className={`text-xs mt-1 text-right ${draft.description.length > 4800 ? 'text-amber-400' : 'text-slate-600'}`}>{draft.description.length}/5000</p>
             </div>
 
             {/* Tags */}
@@ -246,14 +245,20 @@ export default function VideoDetail() {
               <label className="block text-slate-400 text-xs mb-1.5 font-semibold">Tags</label>
               {!isEditable ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {tags.map((tag) => (
+                  {draft.tags.map((tag) => (
                     <span key={tag} className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-900/30 text-indigo-300 rounded text-xs border border-indigo-700/30">
                       #{tag}
                     </span>
                   ))}
                 </div>
               ) : (
-                <TagInput value={tags} onChange={(t) => { setTags(t); setDirty(true) }} />
+                <TagInput
+                  value={draft.tags}
+                  onChange={(t) => {
+                    setDraft((prev) => ({ ...prev, tags: t }))
+                    setDirty(true)
+                  }}
+                />
               )}
             </div>
 

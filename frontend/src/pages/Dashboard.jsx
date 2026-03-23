@@ -29,7 +29,7 @@ export default function Dashboard() {
   const [newTitle, setNewTitle] = useState('')
   const [newDescription, setNewDescription] = useState('')
   const [newTags, setNewTags] = useState('')
-  const { videos, loading, error, reload } = useVideos(statusFilter, includeUploaded)
+  const { videos, meta, loading, error, reload } = useVideos(statusFilter, includeUploaded, page, PER_PAGE)
 
   const filtered = useMemo(() => {
     if (!search.trim()) return videos
@@ -41,7 +41,8 @@ export default function Dashboard() {
     )
   }, [videos, search])
 
-  const paginated = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE)
+  const paginated = filtered
+  const hasNextPage = (meta?.count || 0) >= PER_PAGE && !search.trim()
 
   const handleStatusChange = (key) => {
     setStatusFilter(key)
@@ -51,8 +52,25 @@ export default function Dashboard() {
 
   const handleCreateVideo = async (e) => {
     e.preventDefault()
-    if (!newDriveFileId.trim() || !newTitle.trim() || !newDescription.trim()) {
+    const driveFileId = newDriveFileId.trim()
+    const title = newTitle.trim()
+    const description = newDescription.trim()
+
+    if (!driveFileId || !title || !description) {
       toast.error('Drive File ID, title, and description are required')
+      return
+    }
+
+    if (driveFileId.length < 10) {
+      toast.error('Drive File ID appears invalid')
+      return
+    }
+    if (title.length > 100) {
+      toast.error('Title must be 100 characters or less')
+      return
+    }
+    if (description.length > 5000) {
+      toast.error('Description must be 5000 characters or less')
       return
     }
 
@@ -64,9 +82,9 @@ export default function Dashboard() {
         .filter(Boolean)
 
       await createVideo({
-        drive_file_id: newDriveFileId.trim(),
-        title: newTitle.trim(),
-        description: newDescription.trim(),
+        drive_file_id: driveFileId,
+        title,
+        description,
         tags,
       })
 
@@ -131,7 +149,7 @@ export default function Dashboard() {
       <div className="mb-6 flex items-center justify-between bg-linear-to-r from-[#1a2236]/50 to-[#161b27]/30 rounded-xl px-5 py-4 border border-indigo-500/10">
         <div>
           <h2 className="text-2xl font-bold bg-linear-to-r from-slate-100 to-slate-300 bg-clip-text text-transparent">Video Queue</h2>
-          <p className="text-slate-400 text-sm mt-1">{filtered.length} video{filtered.length !== 1 ? 's' : ''} {statusFilter !== 'all' ? `• ${statusFilter.replace('_', ' ')}` : ''}</p>
+          <p className="text-slate-400 text-sm mt-1">{filtered.length} video{filtered.length !== 1 ? 's' : ''} on this page {statusFilter !== 'all' ? `• ${statusFilter.replace('_', ' ')}` : ''}</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -192,7 +210,13 @@ export default function Dashboard() {
         </div>
       )}
 
-      <Pagination page={page} total={filtered.length} perPage={PER_PAGE} onPage={setPage} />
+      <Pagination
+        page={page}
+        total={search.trim() ? filtered.length : undefined}
+        hasNext={hasNextPage}
+        perPage={PER_PAGE}
+        onPage={setPage}
+      />
     </Layout>
   )
 }
