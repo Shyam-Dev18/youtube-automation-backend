@@ -1,17 +1,22 @@
+# VCS
 .git
 .gitignore
+
+# Python cache/env
 __pycache__/
-.pytest_cache/
-venv/
-.venv/
-tests/
-logs/
-node_modules/
-client_secrets.json
-token.json
-.env
 *.pyc
 *.pyo
 *.pyd
-*.swp
-*.swo
+.pytest_cache/
+venv/
+.venv/
+
+# Local artifacts
+logs/
+data/
+.env
+
+# Editor/OS
+.vscode/
+.idea/
+.DS_Store

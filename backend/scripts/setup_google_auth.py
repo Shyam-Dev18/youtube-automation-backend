@@ -22,7 +22,7 @@ def main():
         token.write(creds.to_json())
         
     print(f"Success! Authorized identity token securely saved to '{settings.GOOGLE_TOKEN_FILE}'.")
-    print("Your backend services inside Celery and FastAPI correspond safely using native refreshed authorization.")
+    print("Your backend services correspond safely using native refreshed authorization.")
 
 if __name__ == "__main__":
     main()

@@ -5,7 +5,6 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from redis import Redis
 
 from app.api.response import build_error_payload, success_response
 from app.api.routes import videos, metadata, upload, settings
@@ -121,21 +120,6 @@ def _probe_supabase() -> dict:
         return {"configured": True, "ok": False}
 
 
-def _probe_redis() -> dict:
-    if not app_settings.REDIS_URL:
-        return {"configured": False, "ok": False}
-    try:
-        client = Redis.from_url(
-            app_settings.REDIS_URL,
-            socket_connect_timeout=app_settings.READINESS_TIMEOUT_SECONDS,
-            socket_timeout=app_settings.READINESS_TIMEOUT_SECONDS,
-        )
-        ok = bool(client.ping())
-        return {"configured": True, "ok": ok}
-    except Exception:
-        return {"configured": True, "ok": False}
-
-
 @app.get("/")
 def root():
     return success_response(
@@ -155,16 +139,14 @@ def health_check():
 
 @app.get("/ready")
 def readiness_check():
-    redis_state = _probe_redis()
     supabase_state = _probe_supabase()
-    ready = redis_state["ok"] and supabase_state["ok"]
+    ready = supabase_state["ok"]
 
     status_code = 200 if ready else 503
     payload = success_response(
         data={
             "status": "ready" if ready else "degraded",
             "dependencies": {
-                "redis": redis_state,
                 "supabase": supabase_state,
             },
         },

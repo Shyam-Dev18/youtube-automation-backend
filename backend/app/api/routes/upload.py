@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from supabase import Client
 from datetime import datetime, timezone
 from app.core.state_machine import ensure_transition
@@ -6,7 +6,7 @@ from app.db.client import get_supabase_client
 from app.api.deps.rate_limit import persisted_rate_limit_dependency
 from app.api.response import error_detail, success_response
 from app.services.settings_store import load_settings
-from app.workers.upload_worker import process_upload_worker_task
+from app.workers.upload_worker import process_upload_worker_task, upload_execution_lock
 from app.api.deps.auth import get_current_user
 
 router = APIRouter()
@@ -31,8 +31,9 @@ def _load_video_or_404(supabase: Client, video_id: str) -> dict:
     return response.data[0]
 
 @router.post("/{video_id}")
-def trigger_video_upload(
+async def trigger_video_upload(
     video_id: str,
+    background_tasks: BackgroundTasks,
     privacy: str | None = Query(None, description="Video privacy: private, unlisted, or public"),
     supabase: Client = Depends(get_supabase_client),
     _user=Depends(get_current_user),
@@ -85,22 +86,39 @@ def trigger_video_upload(
         # Enforce transition validity without changing the current workflow.
         current_status = video.get("status") or "pending_review"
         ensure_transition(current_status, "ready_to_upload")
+
+        if upload_execution_lock.locked():
+            raise HTTPException(
+                status_code=409,
+                detail=error_detail(
+                    code="conflict",
+                    message="Another upload is already in progress",
+                ),
+            )
+
+        await upload_execution_lock.acquire()
             
-        # Dispatch Celery background task with privacy setting
-        process_upload_worker_task.delay(
-            video_id=video_id,
-            drive_file_id=video.get("drive_file_id"),
-            metadata={
-                "title": video.get("title"),
-                "description": video.get("description"),
-                "tags": video.get("tags"),
-            },
-            privacy=effective_privacy,
-        )
+        try:
+            background_tasks.add_task(
+                process_upload_worker_task,
+                video_id=video_id,
+                drive_file_id=video.get("drive_file_id"),
+                metadata={
+                    "title": video.get("title"),
+                    "description": video.get("description"),
+                    "tags": video.get("tags"),
+                },
+                privacy=effective_privacy,
+                lock_already_acquired=True,
+            )
+        except Exception:
+            if upload_execution_lock.locked():
+                upload_execution_lock.release()
+            raise
         
         return success_response(
             data={"video_id": video_id, "status": "queued"},
-            message="Upload initiated via Celery worker",
+            message="Upload initiated",
         )
         
     except HTTPException:
@@ -204,9 +222,9 @@ def retry_failed_upload(
             }
         ).eq("id", video_id).execute()
 
-        # Optionally: dispatch Celery task to retry immediately
+        # Optionally: dispatch background upload task to retry immediately
         # Uncomment if you want automatic retry
-        # process_upload_worker_task.delay(
+        # background_tasks.add_task(process_upload_worker_task,
         #     video_id=video_id,
         #     drive_file_id=video.get("drive_file_id"),
         #     metadata={

@@ -10,7 +10,6 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = "dummy-gemini-key"
     GOOGLE_CREDENTIALS_FILE: str = "client_secrets.json"
     GOOGLE_TOKEN_FILE: str = "token.json"
-    REDIS_URL: str = "redis://localhost:6379/0"
     DEFAULT_CHANNEL_HANDLE: str = ""  # Set to your channel handle (e.g., "@MyChannel")
     ALLOWED_DOMAINS: str = ""  # Comma-separated list of allowed domains for links
     BACKEND_API_KEY: str = ""

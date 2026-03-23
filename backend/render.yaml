@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: youtube-automation-backend
+    runtime: docker
+    rootDir: backend
+    plan: starter
+    healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: backend-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: BACKEND_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: GOOGLE_CREDENTIALS_FILE
+        value: /run/secrets/google/client_secrets.json
+      - key: GOOGLE_TOKEN_FILE
+        value: /var/data/token.json
+      - key: SETTINGS_STORE_PATH
+        value: /var/data/settings.json
+      - key: GOOGLE_CREDENTIALS_JSON
+        sync: false
+      - key: GOOGLE_TOKEN_JSON
+        sync: false

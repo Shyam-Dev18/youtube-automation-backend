@@ -102,8 +102,5 @@ def validate_config_completeness() -> List[str]:
     if not settings.GOOGLE_CREDENTIALS_FILE:
         errors.append("GOOGLE_CREDENTIALS_FILE not configured in .env")
     
-    if not settings.REDIS_URL or settings.REDIS_URL == "redis://localhost:6379/0":
-        errors.append("REDIS_URL not configured in .env")
-    
     return errors
 

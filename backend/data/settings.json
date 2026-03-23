@@ -1,11 +1,11 @@
 {
-  "auto_upload_enabled": true,
+  "auto_upload_enabled": false,
   "auto_upload_interval_seconds": 600,
-  "video_privacy": "unlisted",
+  "video_privacy": "private",
   "default_extra_tags": "tuk, tuk",
   "default_extra_description": "nothing but subscribe to my channel\n@mychannel",
   "rate_limit_upload_per_minute": 25,
   "rate_limit_metadata_per_minute": 20,
   "rate_limit_general_per_minute": 120,
-  "updated_at": "2026-03-23T14:28:57.421554+00:00"
+  "updated_at": "2026-03-23T18:18:14.373254+00:00"
 }

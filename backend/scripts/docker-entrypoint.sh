@@ -1,8 +1,7 @@
 #!/bin/sh
 set -eu
 
-# Materialize Google OAuth secrets from env when running in containerized environments.
-# Supports raw JSON or base64-encoded JSON payloads.
+# Materialize Google OAuth secrets from env when deploying on platforms like Render.
 write_secret_file() {
   target="$1"
   raw_value="$2"
@@ -24,12 +23,11 @@ write_secret_file() {
 }
 
 : "${GOOGLE_CREDENTIALS_FILE:=/run/secrets/google/client_secrets.json}"
-: "${GOOGLE_TOKEN_FILE:=/var/lib/yt-automation/token.json}"
+: "${GOOGLE_TOKEN_FILE:=/var/data/token.json}"
 
 write_secret_file "$GOOGLE_CREDENTIALS_FILE" "${GOOGLE_CREDENTIALS_JSON:-}" "${GOOGLE_CREDENTIALS_JSON_B64:-}" || true
 write_secret_file "$GOOGLE_TOKEN_FILE" "${GOOGLE_TOKEN_JSON:-}" "${GOOGLE_TOKEN_JSON_B64:-}" || true
 
-# Keep token file writable so refresh token updates can be persisted.
 if [ -f "$GOOGLE_TOKEN_FILE" ]; then
   chmod 600 "$GOOGLE_TOKEN_FILE" || true
 fi

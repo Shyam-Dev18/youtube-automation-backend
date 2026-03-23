@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sys
 import time
@@ -15,10 +16,10 @@ def main():
     # Explicitly shift state to ready_to_upload to bypass REST constraints for automated testing
     supabase.table("videos").update({"status": "ready_to_upload"}).eq("id", video_id).execute()
     
-    print(f"[{time.strftime('%X')}] Dispatching Celery upload task into Redis queue...")
+    print(f"[{time.strftime('%X')}] Dispatching in-process upload task...")
     video_row = supabase.table("videos").select("*").eq("id", video_id).execute().data[0]
     metadata = {'title': video_row.get('title'), 'description': video_row.get('description'), 'tags': video_row.get('tags')}
-    process_upload_worker_task.delay(video_id, video_row['drive_file_id'], metadata)
+    asyncio.run(process_upload_worker_task(video_id, video_row['drive_file_id'], metadata))
     
     print(f"[{time.strftime('%X')}] Polling Supabase for backend status machine transitions...")
     max_loops = 60 # 5 mins max

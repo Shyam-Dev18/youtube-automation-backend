@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # YouTube AI Automation - Unified Startup Script
-# This starts both the FastAPI server and the Celery worker in one terminal.
+# This starts the FastAPI server.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -13,8 +13,8 @@ trap "kill 0" EXIT
 
 echo "🚀 Starting YouTube AI Automation Suite..."
 
-if [ -f "venv/bin/activate" ]; then
-	source venv/bin/activate
+if [ -f ".venv/bin/activate" ]; then
+	source .venv/bin/activate
 elif [ -f "../venv/bin/activate" ]; then
 	source ../venv/bin/activate
 else
@@ -22,10 +22,6 @@ else
 	exit 1
 fi
 
-# 1. Start Celery Worker in background
-echo "📦 Starting Celery Worker..."
-celery -A app.workers.celery_app worker --loglevel=info > logs/celery.log 2>&1 &
-
-# 2. Start FastAPI Server
+# Start FastAPI Server
 echo "🌐 Starting FastAPI Server at http://localhost:8000..."
 uvicorn app.main:app --host 0.0.0.0 --port 8000 2>&1 | tee -a logs/backend.log
